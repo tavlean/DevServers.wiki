@@ -1,6 +1,21 @@
-Welcome to the DevServers wiki.
+DevServers wiki — non-obvious decisions only.
 
-## Contents
+Each page covers one thing. Load the page you need; skip the rest.
 
-- **[Architecture and Design Decisions](Architecture-and-Design-Decisions)** — Why the code looks the way it does. Non-obvious choices, dead ends we backed out of, Raycast quirks worth knowing. Read this before making significant changes.
-- **[Roadmap](Roadmap)** — What's planned next.
+## Architecture
+- **[Spawn Flow](Spawn-Flow)** — why the dashboard owns the entire spawn lifecycle, the state machine, where the toast lives.
+- **[Paths](Paths)** — every user-supplied path must be canonicalized.
+- **[Process Detection](Process-Detection)** — how we know what's running; cross-platform port plan.
+
+## Implementation
+- **[Spawn Primitives](Spawn-Primitives)** — `zsh -ilc`, detached spawn, SIGKILL, kill-then-spawn order.
+- **[Script Picker](Script-Picker)** — how `pickDevScript` decides which script to run.
+- **[Recents](Recents)** — LocalStorage layer, write points, favicon caching, passive migration.
+
+## Things to know
+- **[Raycast Quirks](Raycast-Quirks)** — bugs and gotchas in Raycast itself, with workarounds.
+- **[Portless](Portless)** — custom domain integration.
+- **[UI Conventions](UI-Conventions)** — shortcuts, panel ordering.
+
+## Other
+- **[Roadmap](Roadmap)** — what's planned next.

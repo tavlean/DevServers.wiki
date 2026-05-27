@@ -1,0 +1,52 @@
+# Spawn Flow
+
+The extension has two commands. The dashboard owns the entire spawn lifecycle — confirms, kill+spawn, in-flight toast — even when invoked through `Start Dev Server`.
+
+## Why dashboard-owns-spawn
+
+The natural shape was: Start command checks Finder, fetches running servers, shows confirms, spawns, navigates. That cost 700ms–1.3s of wall-clock time during which the user stared at a blank loading view.
+
+Current shape: the launcher resolves a target list (~70ms) and hands off via `launchContext.spawn`. The dashboard then handles the rest from its own lifecycle. User lands on the dashboard immediately; confirms overlay a real view.
+
+## State machine
+
+In `src/index.tsx`:
+
+```
+idle → pending → confirming → spawning → done
+```
+
+- **pending** — `launchContext.spawn` present, waiting for first `fetchServers` so confirms reflect current state
+- **confirming** — multi-folder confirm (if N>1 and `confirmMultiStart` pref is on), then batch restart confirm
+- **spawning** — toast shown, kill+spawn done, watching `servers` state for every expected cwd
+- **done** — terminal. Toast either flipped to Success (auto-hides after 2.5s) or silently hidden on the 15s timeout
+
+Three small effects: flow (driven by `phase`), watch (driven by `servers`), timeout. No separate `setInterval` poll — the dashboard's existing polling drives matching, with cadence accelerated to 1s while expecting.
+
+## Toast lives on the dashboard
+
+A toast created right before `launchCommand` flashes for a fraction of a second and doesn't survive the navigation. Creating it from the dashboard means it persists through the whole wait.
+
+Mutations propagate while the dashboard is alive: `toast.title = "X is running"; toast.style = Toast.Style.Success` works as expected. The watch effect uses this to transition the toast on detection, then schedules `toast.hide()` after 2.5s.
+
+## Confirms
+
+`confirmRestartBatch` consolidates per-target restart prompts into one alert. Wording adapts:
+
+- Single target running: `"X is already running. Restart?"`
+- All N running: `"All N already running. Restart [names]?"`
+- M of N running: `"M of N already running. Restart [names], then start the other K?"`
+
+`joinNames` does Oxford-comma joining so the sentence reads naturally.
+
+## Earlier attempts
+
+▸ Toast on the launcher — lost during navigation.
+▸ Standalone rapid-poll `setInterval` for matching — deps caused cleanup teardown on every render, toast spun forever.
+▸ Detail view as the launcher's placeholder — too much chrome for a transient state.
+▸ Per-target restart confirms in a loop — N popups for N folders.
+
+## Future scope
+
+- When Raycast 2 ships, retest the `launchCommand` flash (see [Raycast Quirks](Raycast-Quirks)). If they fix it, no change here — we're already idiomatic.
+- The launcher could go `no-view` mode if Raycast ever exposes a way to render confirms or hand off without showing the calling command's UI at all.
