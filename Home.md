@@ -3,13 +3,15 @@ DevServers wiki — non-obvious decisions only.
 Each page covers one thing. Load the page you need; skip the rest.
 
 ## Architecture
-- **[Spawn Flow](Spawn-Flow)** — why the dashboard owns the entire spawn lifecycle, the state machine, where the toast lives.
+- **[Spawn Flow](Spawn-Flow)** — why the dashboard owns the entire spawn lifecycle, the state machine, where the toast lives, Start-vs-Restart detection.
 - **[Paths](Paths)** — every user-supplied path must be canonicalized.
 - **[Process Detection](Process-Detection)** — how we know what's running; cross-platform port plan.
 
 ## Implementation
-- **[Spawn Primitives](Spawn-Primitives)** — `zsh -ilc`, detached spawn, SIGKILL, kill-then-spawn order.
+- **[Spawn Primitives](Spawn-Primitives)** — `zsh -ilc`, detached spawn, SIGKILL, kill-then-spawn order, argv-not-interpolation.
 - **[Script Picker](Script-Picker)** — how `pickDevScript` decides which script to run.
+- **[Framework Detection](Framework-Detection)** — two detection paths (live process vs `package.json`) and the tag label/color styling.
+- **[Favicons](Favicons)** — detection order, CORS/data-URI inlining, the two-tier (port + cwd) cache.
 - **[Recents](Recents)** — LocalStorage layer, write points, favicon caching, passive migration.
 
 ## Things to know

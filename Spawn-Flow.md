@@ -39,6 +39,15 @@ Mutations propagate while the dashboard is alive: `toast.title = "X is running";
 
 `joinNames` does Oxford-comma joining so the sentence reads naturally.
 
+## Start vs Restart: two different detection strategies
+
+Both start a server and watch for it, but they detect success differently because they start from different states.
+
+- **Start** (the spawn state machine above) watches for each expected **cwd to *appear*** in `servers`. Before the spawn, that cwd has no running server, so "it showed up" is the signal. Detection is woven into the dashboard's normal polling (accelerated to 1s).
+- **Restart** (`restart()` in `src/index.tsx`) can't watch for a cwd to appear — the cwd is *already* running when you hit Restart. Instead it snapshots the **server count** for that cwd (excluding the old PID) as a baseline, kills + respawns, then polls on a staggered backoff (`[1000, 2000, 3000, 4000]`ms, ~10s total) until the count for that cwd rises above baseline. It runs its own toast and its own `revalidate` loop, separate from the spawn state machine.
+
+If you add another respawn entry point, pick the matching strategy: appears-by-cwd when starting from stopped, rises-above-baseline when replacing a live PID at the same cwd.
+
 ## Earlier attempts
 
 ▸ Toast on the launcher — lost during navigation.
