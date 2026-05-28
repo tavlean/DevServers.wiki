@@ -17,5 +17,6 @@ Each page covers one thing. Load the page you need; skip the rest.
 - **[Portless](Portless)** — custom domain integration.
 - **[UI Conventions](UI-Conventions)** — shortcuts, panel ordering.
 
-## Other
+## History
+- **[Cleanups](Cleanups)** — code we deleted and why. Find a removed helper here before re-implementing it.
 - **[Roadmap](Roadmap)** — what's planned next.
