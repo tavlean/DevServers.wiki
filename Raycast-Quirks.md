@@ -52,7 +52,11 @@ const fetchStable = useMemo(() => {
 const { data } = useCachedPromise(fetchStable, [], { keepPreviousData: true });
 ```
 
-`sameContent` is whatever shallow comparison makes sense for the data — for us it's pid+port across the array (see `sameServers` in `src/index.tsx`).
+`sameContent` is whatever shallow comparison makes sense for the data — for us it's `sameServers` in `src/index.tsx`.
+
+⚠️ **Compare every field the UI renders that can change in place — not just the identity key.** `sameServers` originally compared only pid+port. That masked real updates: a portless alias attached to a running server (or a git branch switch) keeps the same pid+port, so the wrapper kept handing back the *previous* reference and the dashboard never re-rendered to show the new custom domain / branch until the PID changed. The comparison now also includes `branch`, the primary `url`, and the joined `customUrls`. `uptime` stays excluded on purpose — it's derived from a stable `startedAt`, so it animates on its own without forcing a list-identity change every poll.
+
+Rule of thumb: the equality function must cover exactly the fields that (a) the UI renders and (b) can mutate while the identity key (here pid+port) stays constant. More than that defeats the dedupe; less than that masks updates.
 
 ▸ *Future scope*: if `useCachedPromise` ever gains an `isEqual` option to skip identical updates, this wrapping goes away.
 

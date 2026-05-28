@@ -1,9 +1,9 @@
 # Spawn Primitives
 
-How `startDevServer(cwd, scriptName?)` actually starts a dev server. In `src/servers.ts`.
+How `startDevServer(cwd)` actually starts a dev server. In `src/servers.ts`.
 
 ```ts
-spawn("/bin/zsh", ["-ilc", `exec ${cmd} ${args.join(" ")}`], {
+spawn("/bin/zsh", ["-ilc", 'exec "$0" "$@"', cmd, ...args], {
   cwd,
   detached: true,
   stdio: ["ignore", out, out],
@@ -23,6 +23,14 @@ Both flags are required — we don't know which file the user puts their `PATH` 
 ## `cwd` as a spawn option
 
 Not `cd path && cmd`. The path goes through the OS `spawn` syscall, not the shell. Removes one injection surface for paths with quotes/spaces/newlines.
+
+## Command and args via `$0`/`$@`, not string interpolation
+
+The command string is the fixed literal `exec "$0" "$@"`. The package manager, `run`, and the script name are passed as **positional args** after it (`cmd, ...args`), so zsh binds `$0` to `cmd` and `$@` to the rest, then re-quotes them on `exec`.
+
+We do *not* build `` `exec ${cmd} ${args.join(" ")}` `` (the earlier form). A `package.json` script *key* containing a space (`"dev server"`) or a shell metacharacter (`"dev; rm -rf ~"`) would otherwise either break the command or inject. With the argv form the key is run verbatim — it's just an argument, never parsed as shell.
+
+Note this isn't a privilege boundary: `npm run <script>` executes whatever the repo's script says anyway. It's defense-in-depth plus correctness for unusual-but-legal script names.
 
 ## `detached: true` + `unref()`
 

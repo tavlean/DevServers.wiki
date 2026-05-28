@@ -22,10 +22,13 @@ The picker also calls `recordSeenBatch([])` on mount to force the migration imme
 
 Each entry optionally carries a favicon data URI. The dashboard persists it via `updateRecentFavicon` whenever it successfully resolves a favicon for that cwd. The picker reads it back so stopped projects keep their real icons.
 
-`updateRecentFavicon` short-circuits when the value hasn't changed, so it's cheap to call on every dashboard render.
+`updateRecentFavicon` short-circuits in two cases, so it's cheap to call on every dashboard render:
 
-Storage cost: typically 1–10KB per entry × 30 entries ≤ ~300KB total. Well within reasonable `LocalStorage` use.
+- **Unchanged value** — same data URI already stored.
+- **Oversized value** — anything over `MAX_FAVICON_BYTES` (24 KB) is *not* persisted. A multi-resolution `.ico` can run 50–100 KB; cached across 30 entries that's a few MB of `LocalStorage` for purely cosmetic icons. Oversized projects simply fall back to the framework-tinted folder in the picker. The live dashboard still renders the real favicon regardless — the cap only governs what we persist for stopped-project icons.
+
+Storage cost with the cap: ≤ 24 KB per entry × 30 entries, and in practice far less (most favicons are 1–10 KB).
 
 ## Future scope
 
-- If favicon data URIs grow concerning, move them to a separate `LocalStorage` key so the recents list itself stays small for fast reads.
+- If even the capped favicons grow concerning, move them to a separate `LocalStorage` key so the recents list itself stays small for fast reads.
