@@ -6,6 +6,18 @@ This page grows over time. Newest at the top.
 
 ---
 
+## 2026-05-28 — `ChooseFolderForm` removed in favor of native picker
+
+The picker's "Choose Folder…" entry used to push a Raycast `Form` view containing a `Form.FilePicker` (configured for directories only). The user clicked through the form, clicked the FilePicker to open the OS folder dialog, picked, then clicked the Submit action. Two screens and three clicks for what is logically one operation.
+
+**What replaced it:** A direct shell-out to `osascript -e 'POSIX path of (choose folder ...)'` from the action's `onAction`. The native macOS folder dialog opens immediately; on pick, we resolve the target and `launchSpawn` as before. Cancellation is detected by `osascript` exiting non-zero, treated as a silent no-op.
+
+**Side removals:** the `Form` and `useNavigation` imports in `src/start.tsx` (no longer used), and the entire `ChooseFolderForm` component (~45 lines).
+
+**If you want it back:** restore the component and the import. The shape was a `Form` with one `Form.FilePicker` (`canChooseDirectories`, `canChooseFiles={false}`, `allowMultipleSelection={false}`) and an `Action.SubmitForm` whose `onSubmit` did the same target-resolution + `launchSpawn` the current handler does inline.
+
+**Why you might want it back:** if a Windows port lands and there's no equivalent to `osascript` for that platform, the Form fallback is what you'd revert to. The `Form.FilePicker` API is cross-platform; the native shell-out isn't.
+
 ## 2026-05-28 — post-Start-Dev-Server review
 
 After landing the Start Dev Server command and the dashboard's spawn state machine, a review pass surfaced a few unused exports and outdated comments. Removed in commit `chore: post-review cleanup`.

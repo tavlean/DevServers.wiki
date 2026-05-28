@@ -20,6 +20,7 @@ Both slots stay filled with benign "open" actions so neither auto-fires anything
 | `⌘R` | Refresh |
 | `⌘T` | Open in Terminal |
 | `⌘⇧F` | Show in Finder |
+| `⌘N` | Start Dev Server (from any dashboard row's action panel) |
 | `⌘C` | Copy URL / Copy Path |
 | `⌘⇧C` | Copy Localhost URL (when a custom domain is in play) |
 
