@@ -28,6 +28,34 @@ After the first fetch, `<List>` always sees `isLoading={false}` regardless of ba
 
 ▸ *Future scope*: if Raycast ever lets `EmptyView` stay visible during background revalidations, the latch can be removed.
 
+## `useCachedPromise` produces a new array reference on every fetch
+
+Even when the fetched data is content-identical to the previous fetch, `useCachedPromise` hands React a *new* array. Downstream `useMemo`/`useEffect` consumers with that array in their deps re-evaluate on every poll cycle. Aggressive polling (we run at 1s while expecting a spawned server) multiplies this into a flood of re-renders that produce identical output — and Raycast's dev runtime warns:
+
+> Looks like the command is rendering a lot without any changes. This might indicate a rendering loop caused by a setState not being wrapped in a useEffect.
+
+The warning is misleading (no setState-in-render is involved) but the underlying issue is real waste.
+
+Workaround: wrap the fetcher to return the *previous* reference when content is unchanged. React's `Object.is` then bails out of the re-render entirely.
+
+```ts
+const fetchStable = useMemo(() => {
+  let last: T[] = [];
+  return async (): Promise<T[]> => {
+    const next = await fetchRaw();
+    if (sameContent(next, last)) return last;
+    last = next;
+    return next;
+  };
+}, []);
+
+const { data } = useCachedPromise(fetchStable, [], { keepPreviousData: true });
+```
+
+`sameContent` is whatever shallow comparison makes sense for the data — for us it's pid+port across the array (see `sameServers` in `src/index.tsx`).
+
+▸ *Future scope*: if `useCachedPromise` ever gains an `isEqual` option to skip identical updates, this wrapping goes away.
+
 ## `useEffect` deps that look stable often aren't
 
 Destructured props create new identities every render. An effect with such a value as a dep re-fires on every render and its cleanup tears down whatever the effect set up. We hit this badly with the early rapid-poll — toast spun forever because the interval kept getting cleaned up.
