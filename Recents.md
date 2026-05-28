@@ -4,8 +4,8 @@
 
 ## Write points
 
-- **Dashboard polling** — `recordSeenBatch` on every poll, dedupes by cwd within the tick. Primary source: recents auto-populate from your actual running processes without explicit bookmarking.
-- **Launcher hand-off** — `recordSeenBatch` once before `launchCommand`, so launches that fail to bind a port still leave a recents trace.
+- **Dashboard polling**: `recordSeenBatch` on every poll, dedupes by cwd within the tick. Primary source: recents auto-populate from your actual running processes without explicit bookmarking.
+- **Launcher hand-off**: `recordSeenBatch` once before `launchCommand`, so launches that fail to bind a port still leave a recents trace.
 
 ## Passive migration
 
@@ -16,13 +16,13 @@ The picker also calls `recordSeenBatch([])` on mount to force the migration imme
 ## Picker filters
 
 - Running entries are hidden in the picker view (the dashboard owns them). They reappear once stopped.
-- Entries whose folder no longer exists on disk are hidden this render but kept in storage — a remounted external drive or restored backup brings them back.
+- Entries whose folder no longer exists on disk are hidden this render but kept in storage: a remounted external drive or restored backup brings them back.
 
 ## Favicon cache
 
 Each entry optionally carries a favicon data URI, persisted by the dashboard via `updateRecentFavicon` so the picker can show real icons for stopped projects. The full detection + caching story (including the 24 KB `MAX_FAVICON_BYTES` persistence cap and why the cache is keyed by cwd here but by port on the dashboard) lives on the **[Favicons](Favicons)** page.
 
-Storage-relevant takeaway for this layer: a persisted favicon is capped at 24 KB, so the recents store stays small — ≤ 24 KB per entry × 30 entries, and in practice far less.
+Storage-relevant takeaway for this layer: a persisted favicon is capped at 24 KB, so the recents store stays small: ≤ 24 KB per entry × 30 entries, and in practice far less.
 
 ## Future scope
 

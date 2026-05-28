@@ -6,7 +6,7 @@
 
 1. Canonical name chain: `dev` → `start` → `develop`. First match wins.
 2. If none, walk scripts in declared order and inspect each *value* against a token list. First match wins.
-3. If still none, throw — surfaces in the launcher as a clear error toast.
+3. If still none, throw, which surfaces in the launcher as a clear error toast.
 
 ## Token list
 
@@ -19,7 +19,7 @@ bun --watch / --hot / run dev, nodemon, tsx watch, ts-node-dev,
 serve, http-server, live-server
 ```
 
-Patterns are conservative — `\bvite\b(?!\s+(?:build|preview|optimize))` excludes obvious non-dev usages so a `build:vite-config` doesn't get picked.
+Patterns are conservative: `\bvite\b(?!\s+(?:build|preview|optimize))` excludes obvious non-dev usages so a `build:vite-config` doesn't get picked.
 
 ## Determinism
 

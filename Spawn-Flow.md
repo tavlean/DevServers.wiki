@@ -1,6 +1,6 @@
 # Spawn Flow
 
-The extension has two commands. The dashboard owns the entire spawn lifecycle — confirms, kill+spawn, in-flight toast — even when invoked through `Start Dev Server`.
+The extension has two commands. The dashboard owns the entire spawn lifecycle (confirms, kill+spawn, in-flight toast) even when invoked through `Start Dev Server`.
 
 ## Why dashboard-owns-spawn
 
@@ -16,12 +16,12 @@ In `src/index.tsx`:
 idle → pending → confirming → spawning → done
 ```
 
-- **pending** — `launchContext.spawn` present, waiting for first `fetchServers` so confirms reflect current state
-- **confirming** — multi-folder confirm (if N>1 and `confirmMultiStart` pref is on), then batch restart confirm
-- **spawning** — toast shown, kill+spawn done, watching `servers` state for every expected cwd
-- **done** — terminal. Toast either flipped to Success (auto-hides after 2.5s) or silently hidden on the 15s timeout
+- **pending**: `launchContext.spawn` present, waiting for first `fetchServers` so confirms reflect current state
+- **confirming**: multi-folder confirm (if N>1 and `confirmMultiStart` pref is on), then batch restart confirm
+- **spawning**: toast shown, kill+spawn done, watching `servers` state for every expected cwd
+- **done**: terminal. Toast either flipped to Success (auto-hides after 2.5s) or silently hidden on the 15s timeout
 
-Three small effects: flow (driven by `phase`), watch (driven by `servers`), timeout. No separate `setInterval` poll — the dashboard's existing polling drives matching, with cadence accelerated to 1s while expecting.
+Three small effects: flow (driven by `phase`), watch (driven by `servers`), timeout. There's no separate `setInterval` poll; the dashboard's existing polling drives matching, with cadence accelerated to 1s while expecting.
 
 ## Toast lives on the dashboard
 
@@ -44,18 +44,18 @@ Mutations propagate while the dashboard is alive: `toast.title = "X is running";
 Both start a server and watch for it, but they detect success differently because they start from different states.
 
 - **Start** (the spawn state machine above) watches for each expected **cwd to *appear*** in `servers`. Before the spawn, that cwd has no running server, so "it showed up" is the signal. Detection is woven into the dashboard's normal polling (accelerated to 1s).
-- **Restart** (`restart()` in `src/index.tsx`) can't watch for a cwd to appear — the cwd is *already* running when you hit Restart. Instead it snapshots the **server count** for that cwd (excluding the old PID) as a baseline, kills + respawns, then polls on a staggered backoff (`[1000, 2000, 3000, 4000]`ms, ~10s total) until the count for that cwd rises above baseline. It runs its own toast and its own `revalidate` loop, separate from the spawn state machine.
+- **Restart** (`restart()` in `src/index.tsx`) can't watch for a cwd to appear, since the cwd is *already* running when you hit Restart. Instead it snapshots the **server count** for that cwd (excluding the old PID) as a baseline, kills + respawns, then polls on a staggered backoff (`[1000, 2000, 3000, 4000]`ms, ~10s total) until the count for that cwd rises above baseline. It runs its own toast and its own `revalidate` loop, separate from the spawn state machine.
 
 If you add another respawn entry point, pick the matching strategy: appears-by-cwd when starting from stopped, rises-above-baseline when replacing a live PID at the same cwd.
 
 ## Earlier attempts
 
-▸ Toast on the launcher — lost during navigation.
-▸ Standalone rapid-poll `setInterval` for matching — deps caused cleanup teardown on every render, toast spun forever.
-▸ Detail view as the launcher's placeholder — too much chrome for a transient state.
-▸ Per-target restart confirms in a loop — N popups for N folders.
+▸ Toast on the launcher: lost during navigation.
+▸ Standalone rapid-poll `setInterval` for matching: deps caused cleanup teardown on every render, toast spun forever.
+▸ Detail view as the launcher's placeholder: too much chrome for a transient state.
+▸ Per-target restart confirms in a loop: N popups for N folders.
 
 ## Future scope
 
-- When Raycast 2 ships, retest the `launchCommand` flash (see [Raycast Quirks](Raycast-Quirks)). If they fix it, no change here — we're already idiomatic.
+- When Raycast 2 ships, retest the `launchCommand` flash (see [Raycast Quirks](Raycast-Quirks)). If they fix it, no change here; we're already idiomatic.
 - The launcher could go `no-view` mode if Raycast ever exposes a way to render confirms or hand off without showing the calling command's UI at all.

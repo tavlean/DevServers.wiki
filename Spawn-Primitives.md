@@ -18,7 +18,7 @@ Raycast's GUI-app subprocess inherits a minimal `PATH` that doesn't include user
 - `-l` reads `~/.zprofile`
 - `-i` reads `~/.zshrc`
 
-Both flags are required — we don't know which file the user puts their `PATH` extensions in. Most put it in `~/.zshrc`.
+Both flags are required: we don't know which file the user puts their `PATH` extensions in. Most put it in `~/.zshrc`.
 
 ## `cwd` as a spawn option
 
@@ -28,7 +28,7 @@ Not `cd path && cmd`. The path goes through the OS `spawn` syscall, not the shel
 
 The command string is the fixed literal `exec "$0" "$@"`. The package manager, `run`, and the script name are passed as **positional args** after it (`cmd, ...args`), so zsh binds `$0` to `cmd` and `$@` to the rest, then re-quotes them on `exec`.
 
-We do *not* build `` `exec ${cmd} ${args.join(" ")}` `` (the earlier form). A `package.json` script *key* containing a space (`"dev server"`) or a shell metacharacter (`"dev; rm -rf ~"`) would otherwise either break the command or inject. With the argv form the key is run verbatim — it's just an argument, never parsed as shell.
+We do *not* build `` `exec ${cmd} ${args.join(" ")}` `` (the earlier form). A `package.json` script *key* containing a space (`"dev server"`) or a shell metacharacter (`"dev; rm -rf ~"`) would otherwise either break the command or inject. With the argv form the key is run verbatim; it's just an argument, never parsed as shell.
 
 Note this isn't a privilege boundary: `npm run <script>` executes whatever the repo's script says anyway. It's defense-in-depth plus correctness for unusual-but-legal script names.
 

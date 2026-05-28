@@ -6,15 +6,15 @@ How each row gets the project's real icon. Detection lives in `src/index.tsx` (`
 
 `detectFaviconUrl(port)` tries, in order:
 
-1. `<link rel="icon">` in the page HTML at `http://localhost:PORT/` — the canonical declared icon (handles `rel="shortcut icon"`, `apple-touch-icon`, etc. via a substring match on `icon`).
-2. `/favicon.ico` — the convention every framework starter ships with.
+1. `<link rel="icon">` in the page HTML at `http://localhost:PORT/`: the canonical declared icon (handles `rel="shortcut icon"`, `apple-touch-icon`, etc. via a substring match on `icon`).
+2. `/favicon.ico`: the convention every framework starter ships with.
 3. `undefined` → the caller renders a framework-tinted `Icon.Globe` instead (see [Framework Detection](Framework-Detection) for the tint color).
 
 ## Why inline as a data URI, not a URL
 
-We fetch the bytes ourselves and hand Raycast a `data:` URI — we never give Raycast the `http://localhost:…` URL to load.
+We fetch the bytes ourselves and hand Raycast a `data:` URI, and never give Raycast the `http://localhost:…` URL to load.
 
-Some dev servers (notably **Astro**) don't set `Access-Control-Allow-Origin` on static assets, and Raycast's image loader refuses to render cross-origin images that lack it. Fetching the bytes in-extension sidesteps CORS entirely — by the time Raycast sees the icon it's an inline payload, not a network request.
+Some dev servers (notably **Astro**) don't set `Access-Control-Allow-Origin` on static assets, and Raycast's image loader refuses to render cross-origin images that lack it. Fetching the bytes in-extension sidesteps CORS entirely: by the time Raycast sees the icon it's an inline payload, not a network request.
 
 - **SVG** → `data:image/svg+xml,<URL-encoded markup>`
 - **Raster** (PNG/ICO/…) → `data:<mime>;base64,<base64>`
@@ -23,7 +23,7 @@ That SVG-vs-raster split mirrors what `@raycast/utils` does internally for its o
 
 ## Hard 3s timeout
 
-Every favicon fetch goes through `fetchWithTimeout`, which aborts after 3s via an `AbortController` and returns `null` on any failure. Favicon resolution must never stall a dashboard render — a slow or unresponsive dev server just falls back to the tinted globe.
+Every favicon fetch goes through `fetchWithTimeout`, which aborts after 3s via an `AbortController` and returns `null` on any failure. Favicon resolution must never stall a dashboard render; a slow or unresponsive dev server just falls back to the tinted globe.
 
 ## Two-tier cache
 
@@ -38,7 +38,7 @@ The dashboard is the only writer of the persisted copy: whenever it resolves a f
 
 ## Persisted-favicon size cap
 
-`updateRecentFavicon` skips any data URI larger than `MAX_FAVICON_BYTES` (24 KB). A multi-resolution `.ico` can run 50–100 KB; cached across 30 recents that's a few MB of `LocalStorage` for purely cosmetic icons. Oversized projects fall back to the framework-tinted folder **in the picker only** — the live dashboard always renders the real favicon regardless of size, since it isn't reading from the capped store.
+`updateRecentFavicon` skips any data URI larger than `MAX_FAVICON_BYTES` (24 KB). A multi-resolution `.ico` can run 50–100 KB; cached across 30 recents that's a few MB of `LocalStorage` for purely cosmetic icons. Oversized projects fall back to the framework-tinted folder **in the picker only**; the live dashboard always renders the real favicon regardless of size, since it isn't reading from the capped store.
 
 `updateRecentFavicon` also short-circuits when the stored value is unchanged, so it's cheap to call on every dashboard render.
 

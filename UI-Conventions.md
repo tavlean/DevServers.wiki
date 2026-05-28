@@ -4,8 +4,8 @@ Shortcut and action panel conventions across both commands.
 
 ## Reserved by Raycast (cannot be overridden)
 
-- `↵` — first action in the panel
-- `⌘↵` — second action
+- `↵`: first action in the panel
+- `⌘↵`: second action
 
 Both slots stay filled with benign "open" actions so neither auto-fires anything destructive.
 
@@ -15,7 +15,7 @@ Both slots stay filled with benign "open" actions so neither auto-fires anything
 |---|---|
 | `⌃X` | Remove (Kill Server, Remove from Recents) |
 | `⌃⇧X` | Kill All for Project |
-| `⌃⌥X` | Kill All Servers (no remember-choice — the nuclear option always confirms) |
+| `⌃⌥X` | Kill All Servers (no remember-choice; the nuclear option always confirms) |
 | `⌘⇧R` | Restart Server |
 | `⌘R` | Refresh |
 | `⌘T` | Open in Terminal |
@@ -31,7 +31,7 @@ Both slots stay filled with benign "open" actions so neither auto-fires anything
 Restart sits above Kill. Reasons:
 
 1. Restart is the common iterate-on-change action; Kill is end-of-session.
-2. Keeps `⌘↵` (second-action auto-binding) from auto-firing Kill — it falls through to Open Localhost URL when a custom domain is present, or Restart otherwise. Both are safe.
+2. Keeps `⌘↵` (second-action auto-binding) from auto-firing Kill; it falls through to Open Localhost URL when a custom domain is present, or Restart otherwise. Both are safe.
 
 Kill stays high in the panel (above bulk-kill actions) rather than at the conventional destructive-at-bottom spot, because:
 - Kill on a single server is frequent.
@@ -40,6 +40,6 @@ Kill stays high in the panel (above bulk-kill actions) rather than at the conven
 
 ## Preferences placement: extension-level vs per-command
 
-`terminalApp` lives in the **extension-level** `preferences` array in `package.json`, not under either command. Raycast merges extension-level preferences into every command's `getPreferenceValues`, so both **Dev Servers** and **Start Dev Server** read `prefs.terminalApp` unchanged — but the user configures their terminal **once** instead of once per command. "Open in Terminal" exists in both commands and should behave identically, so a shared value is correct.
+`terminalApp` lives in the **extension-level** `preferences` array in `package.json`, not under either command. Raycast merges extension-level preferences into every command's `getPreferenceValues`, so both **Dev Servers** and **Start Dev Server** read `prefs.terminalApp` unchanged, but the user configures their terminal **once** instead of once per command. "Open in Terminal" exists in both commands and should behave identically, so a shared value is correct.
 
 Everything else stays per-command because it's genuinely command-scoped: `refreshInterval` and the row-visibility toggles only mean something on the dashboard; `autoOpenInBrowser` and `confirmMultiStart` only mean something for Start. Rule: a preference goes extension-level **only** when more than one command reads it and they should always share the value.

@@ -12,13 +12,13 @@ When the user kills a server (single, project-wide, or global), show a toast con
 
 Implementation hooks already in place:
 - The kill handlers in `src/index.tsx` (`kill`, `killProject`, `killAll`) already snapshot the targets before the kill via `mutate`'s optimistic update. The snapshot needs to flow into the toast's `primaryAction.onAction` so undo can reach the cwds.
-- Undo restart uses `startDevServer(cwd)` — the same code path the dashboard already drives in the spawn flow.
+- Undo restart uses `startDevServer(cwd)`, the same code path the dashboard already drives in the spawn flow.
 - The toast must survive whatever revalidation the kill triggers; the existing `mutate` flow is fine (it doesn't tear down the host command).
 
 Open questions:
 - How long should the Undo action remain available? Toasts naturally age out; a 10s window via `setTimeout(toast.hide, ...)` is a sensible default.
-- Multi-server undo: if the user spawned a new server in the same cwd between Kill and Undo, do we kill the replacement first? Probably not — too magic. Just spawn alongside.
-- Should bulk undo confirm? Probably no — the user clearly meant to recover from a bulk kill.
+- Multi-server undo: if the user spawned a new server in the same cwd between Kill and Undo, do we kill the replacement first? Probably not; too magic. Just spawn alongside.
+- Should bulk undo confirm? Probably no; the user clearly meant to recover from a bulk kill.
 
 ## Other items
 

@@ -6,7 +6,7 @@ Custom local domain detection. In `src/aliases.ts`.
 
 ## Why parse text output, not state files
 
-Portless's `~/.portless/` state files are internal. The text output is its public, human-readable interface — far more stable.
+Portless's `~/.portless/` state files are internal. The text output is its public, human-readable interface, and far more stable.
 
 ## Hard 3s timeout
 
@@ -14,7 +14,7 @@ The call sits inside `fetchServers`' `Promise.all`. A hung portless daemon would
 
 ## Optional, not required
 
-Every failure mode — not installed, command-not-found, timeout, parse error — silently returns an empty map. The UI degrades to plain `localhost:PORT` rows. Portless is treated as an enhancement, never a runtime dependency.
+Every failure mode (not installed, command-not-found, timeout, parse error) silently returns an empty map. The UI degrades to plain `localhost:PORT` rows. Portless is treated as an enhancement, never a runtime dependency.
 
 ## Portless daemon filtered out
 
@@ -24,4 +24,4 @@ Child processes spawned by portless (next, vite, etc.) resolve to their own fram
 
 ## Cross-platform note
 
-The current implementation uses `/bin/zsh -ilc "portless list"`. Windows port would need the equivalent through PowerShell — see [Process Detection](Process-Detection).
+The current implementation uses `/bin/zsh -ilc "portless list"`. Windows port would need the equivalent through PowerShell; see [Process Detection](Process-Detection).

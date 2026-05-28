@@ -12,14 +12,14 @@ Every user-supplied path flows through `canonicalCwd(p)` in `src/servers.ts` bef
 - "Is this recents entry currently running?" → fails to filter, picker shows running rows
 - "Did the just-spawned server appear?" → fails, toast spins forever
 
-The bug was silent — different OS/shell/Finder configurations produced different surface paths for the same directory, and the mismatch only showed up for symlinked setups.
+The bug was silent: different OS/shell/Finder configurations produced different surface paths for the same directory, and the mismatch only showed up for symlinked setups.
 
 ## Entry points
 
 Anything that produces a path used as a key should canonicalize:
 
-- `findProjectRoot(startPath)` — walks up to nearest `package.json`, returns canonical
-- `recordSeenBatch` (in `recents.ts`) — canonicalizes on every write and passively merges entries that resolve to the same realpath
+- `findProjectRoot(startPath)`: walks up to nearest `package.json`, returns canonical
+- `recordSeenBatch` (in `recents.ts`): canonicalizes on every write and passively merges entries that resolve to the same realpath
 
 ## Rule
 
