@@ -52,13 +52,23 @@ const fetchStable = useMemo(() => {
 const { data } = useCachedPromise(fetchStable, [], { keepPreviousData: true });
 ```
 
-`sameContent` is whatever shallow comparison makes sense for the data; for us it's `sameServers` in `src/index.tsx`.
+`sameContent` is whatever shallow comparison makes sense for the data; for us it's `sameServers` in `src/index.tsx`, which compares **pid+port only**.
 
-⚠️ **Compare every field the UI renders that can change in place, not just the identity key.** `sameServers` originally compared only pid+port. That masked real updates: a portless alias attached to a running server (or a git branch switch) keeps the same pid+port, so the wrapper kept handing back the *previous* reference and the dashboard never re-rendered to show the new custom domain / branch until the PID changed. The comparison now also includes `branch`, the primary `url`, and the joined `customUrls`. `uptime` stays excluded on purpose: it's derived from a stable `startedAt`, so it animates on its own without forcing a list-identity change every poll.
+⚠️ **Don't put volatile/derived fields in the equality check.** A tempting "improvement" is to also compare `branch`, `url`, and `customUrls` so a portless alias attached to an already-running server shows up live. Don't: `customUrls`/`url` come from a `portless list` shell-out with a 3s timeout that intermittently misses, so the value flaps (alias present one poll, absent the next). Including it makes `sameServers` return false on the flap, defeats the dedupe, and churns re-renders. Keep the comparison on the stable identity (pid+port). The tradeoff (an alias attached mid-run isn't reflected until the PID changes) is fine in practice: aliases are set at server start.
 
-Rule of thumb: the equality function must cover exactly the fields that (a) the UI renders and (b) can mutate while the identity key (here pid+port) stays constant. More than that defeats the dedupe; less than that masks updates.
+Rule of thumb: the equality key should be the *stable identity* of each row, not every rendered field. Fields fed by a flaky external call are exactly the ones to leave out.
+
+▸ *Note*: the more dangerous render-loop source here was never `sameServers` at all (see the next entry); it was fast-polling while a confirm dialog was open. Fixing the dedupe alone wouldn't have stopped that.
 
 ▸ *Future scope*: if `useCachedPromise` ever gains an `isEqual` option to skip identical updates, this wrapping goes away.
+
+## Fast-polling while a modal is open looks like a render loop
+
+`setInterval(revalidate, ms)` driving `useCachedPromise` toggles `isLoading` true→false on every tick. At a 5s cadence that's nothing, but the spawn flow once accelerated to **1s during the `confirming` phase**, and `confirming` blocks on a `confirmAlert` that can sit open indefinitely. Two `isLoading` renders per second of identical output is enough to trip Raycast's *"the command is rendering a lot without any changes"* warning, recurring for as long as the dialog is up.
+
+Fix: only fast-poll during the phase that actually needs it (`spawning`, where we're watching for a freshly-spawned server to bind). Never fast-poll while waiting on user input or before anything has been spawned.
+
+▸ *Lesson*: a high-frequency `revalidate` is a render-loop source on its own, independent of whether the fetched data changed. Scope fast polling to the exact window where new data is expected.
 
 ## `useEffect` deps that look stable often aren't
 

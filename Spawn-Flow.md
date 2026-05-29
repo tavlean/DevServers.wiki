@@ -8,6 +8,15 @@ The natural shape was: Start command checks Finder, fetches running servers, sho
 
 Current shape: the launcher resolves a target list (~70ms) and hands off via `launchContext.spawn`. The dashboard then handles the rest from its own lifecycle. User lands on the dashboard immediately; confirms overlay a real view.
 
+## Entering the Start command
+
+The `start` command branches on how it was launched:
+
+- **From Raycast root search** (no launchContext): it probes `getSelectedFinderItems()`. A Finder selection that resolves to a project root is spawned (its headline feature); otherwise it renders the picker (recents + Choose Folder).
+- **From the dashboard** (`⌘N` on a row, or the empty-state action): `openStartCommand` launches it with `launchContext { forcePicker: true }`, which **skips the Finder probe** and renders the picker directly.
+
+Why `forcePicker` matters: `getSelectedFinderItems()` returns Finder's current selection regardless of which app is frontmost. Without the flag, pressing `⌘N` while some project happened to be selected in Finder would silently hand that project to the spawn flow, surfacing an "already running, restart?" alert for something the user never picked. From the dashboard the user is choosing what to start, so the picker is the only correct destination.
+
 ## State machine
 
 In `src/index.tsx`:
@@ -21,7 +30,7 @@ idle → pending → confirming → spawning → done
 - **spawning**: toast shown, kill+spawn done, watching `servers` state for every expected cwd
 - **done**: terminal. Toast either flipped to Success (auto-hides after 2.5s) or silently hidden on the 15s timeout
 
-Three small effects: flow (driven by `phase`), watch (driven by `servers`), timeout. There's no separate `setInterval` poll; the dashboard's existing polling drives matching, with cadence accelerated to 1s while expecting.
+Three small effects: flow (driven by `phase`), watch (driven by `servers`), timeout. There's no separate `setInterval` poll; the dashboard's existing polling drives matching, with cadence accelerated to 1s **only during `spawning`**. Earlier it also fast-polled `pending`/`confirming`, but `confirming` blocks on a `confirmAlert` that can sit open indefinitely, and 1s polling there produced a recurring "rendering a lot" warning (see [Raycast Quirks](Raycast-Quirks)). Nothing is spawning in those phases, so fast-polling them bought nothing.
 
 ## Toast lives on the dashboard
 
