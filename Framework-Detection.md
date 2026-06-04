@@ -18,10 +18,11 @@ They can disagree (a project may depend on Vite but be running something else), 
 
 ## `detectTool` algorithm (dashboard)
 
-1. Prefer the `node_modules/.bin/<name>` binary name (e.g. `vite`, `next`).
-2. Else the package name from `node_modules/<pkg>/…`: catches `node node_modules/serve/build/main.js` (→ `serve`) and scoped packages (`@vitejs/…`).
-3. Else, a bare Bun script → `bun`.
-4. Else → `node`.
+1. Prefer explicit special cases that do not naturally live under `node_modules`, currently Shopify CLI dev commands. See [Shopify Integration](Shopify-Integration).
+2. Prefer the `node_modules/.bin/<name>` binary name (e.g. `vite`, `next`).
+3. Else the package name from `node_modules/<pkg>/…`: catches `node node_modules/serve/build/main.js` (→ `serve`) and scoped packages (`@vitejs/…`).
+4. Else, a bare Bun script → `bun`.
+5. Else → `node`.
 
 **SvelteKit special case:** SvelteKit runs *under* Vite, so the binary is `vite`. When `vite` is detected and a `svelte.config.{js,ts}` exists in the cwd, the tool is promoted to `sveltekit`.
 
@@ -54,3 +55,5 @@ Everything else falls through to the named palette, which works fine. When addin
 2. Add a `toolLabel` entry if the lowercase key isn't already a nice display name.
 3. Add a `toolColor` entry: named `Color` first, hex override only if needed.
 4. If it's also a *dev-script* tool the Start command should recognize, that's a separate list; see [Script Picker](Script-Picker).
+
+If the tool is commonly launched as a global CLI outside `node_modules`, add a strict candidate detector too. The Shopify path is the example: it accepts only `shopify theme dev`, `shopify app dev`, and `shopify hydrogen dev`, not every process whose path happens to contain `shopify`.

@@ -2,6 +2,10 @@
 
 Planned features and improvements. Items marked **(scoped)** have a rough implementation note.
 
+## Shopify integration **(living doc)**
+
+Shopify CLI dev-server support is tracked in [Shopify Integration](Shopify-Integration). Phase 1 detects already-running `shopify theme dev`, `shopify app dev`, and `shopify hydrogen dev` processes. Future phases cover Shopify-aware start/restart support, pure theme roots without `package.json`, and Shopify-specific actions such as opening the theme editor or copying preview links.
+
 ## Kill toast with undo **(scoped)**
 
 When the user kills a server (single, project-wide, or global), show a toast confirming what was killed with an **Undo** primary action. Undo restarts the killed server(s) using the same spawn primitives.
