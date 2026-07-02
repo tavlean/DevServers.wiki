@@ -1,0 +1,33 @@
+# Menu Bar
+
+The `menubar` command (`src/menubar.tsx`). Non-obvious decisions only; the feature list lives in the README.
+
+## Not a long-lived process
+
+Menu bar commands are loaded on demand: Raycast runs the command when the user opens the menu or when the 1m background interval fires, waits for `isLoading` to go false, then unloads it. There is no resident process and no shared React state with the dashboard. Every piece of "live" data is re-derived per run.
+
+Consequence: the menu paints from a `Cache` snapshot first (instant, possibly stale), then `fetchServers()` replaces it in the same open. The snapshot lives in `src/snapshot.ts` and is also written by the dashboard's poll loop, so an open dashboard keeps the menu's first paint fresh.
+
+## Why the title count needs pokes
+
+The menu bar title (the running count) only changes when the command re-runs. Waiting for the 1m interval would leave a killed server in the count for up to a minute, so mutations poke the command awake with `launchCommand({ name: "menubar", type: LaunchType.Background })`:
+
+- the dashboard pokes after kill / restart / spawn-detected,
+- the menu bar pokes itself after its own kill/restart actions (best effort: Raycast rejects overlapping background launches, and the interval is the fallback).
+
+`pokeMenuBar()` wraps the call in try/catch because `launchCommand` throws when the user has disabled the menu bar command, and a disabled menu bar must never break a dashboard kill.
+
+## Starts go through the dashboard
+
+Menu items run arbitrary `onAction` code, so kills and restarts call `killServer` / `restartServer` directly: instant, no window. Starts do not spawn inline. A start's outcome takes seconds and needs bind-watching, failure toasts, and log capture, all of which the dashboard's spawn state machine already owns (see [Spawn Flow](Spawn-Flow)). So a start item launches the dashboard with the same single-target `launchContext.spawn` payload the picker uses, and the user watches the usual Starting toast. Re-implementing a silent spawn path in the menu bar would fork that machinery for a worse experience.
+
+## Frecency namespace
+
+The Start section sorts recents with `useFrecencySorting` (namespace `project-starts`, key = canonical cwd) and calls `visitItem` on every start. The Start picker is expected to adopt the same namespace (Roadmap Phase 5), so ranking accrues across surfaces from day one.
+
+## Assorted constraints
+
+- Item titles at the same menu level must be unique or `onAction` can misfire (documented Raycast behavior). Server submenu titles are host plus port, and ports are unique, so this holds without extra work.
+- `interval: "1m"`: the manifest docs state a 1m minimum (the background-refresh page says 10s; the manifest wins for store safety).
+- `updateCommandMetadata({ subtitle: "N running" })` keeps the root-search row informative for free on every run.
+- Menu bar commands are macOS-only, which is fine today and noted against the Windows port in the [Roadmap](Roadmap).

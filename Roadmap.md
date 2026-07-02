@@ -35,7 +35,7 @@ The plan relies on these; doc paths are from developers.raycast.com. Re-verify i
 
 Each phase ships independently: code + README + CHANGELOG in one commit series, `npm run lint` clean.
 
-- [ ] **Phase 1: Menu bar command** (with F1 and F3)
+- [ ] **Phase 1: Menu bar command** (with F1 and F3). Status 2026-07-02: implemented (commit c8e7b5b, lint and build green); check off after a manual `ray dev` pass confirms the menu, kills, and starts behave. Decisions documented in [Menu Bar](Menu-Bar).
   - Manifest: `"mode": "menu-bar"`, `"interval": "1m"`. Title shows the running-server count (icon only when zero, so an empty menu bar stays quiet). Tooltip "Dev Servers".
   - Menu: one section per project (matching the dashboard's grouping), one submenu per server titled `name · port` with framework icon; inside: Open in Browser, Open Localhost URL, Restart, Kill, Copy URL, Copy Port, Open in Editor / Terminal (when the preference is set). A final section starts recent projects, frecency-sorted (F3), plus "Open Dashboard" and "Start Dev Server…" items that `launchCommand` the existing view commands.
   - Interaction decisions: kills and restarts run directly in `onAction` against `servers.ts` (no window opens), then background-relaunch the menu bar command to refresh itself and call `updateCommandMetadata` for the root-search subtitle. Starts launch the dashboard with the existing `launchContext` spawn flow instead of spawning inline: the dashboard owns the spawn state machine, bind-polling, and failure toasts (see [Spawn Flow](Spawn-Flow)), and the user gets visible progress for an action whose outcome takes seconds.
