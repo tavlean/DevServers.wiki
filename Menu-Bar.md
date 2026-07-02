@@ -21,6 +21,16 @@ The menu bar title (the running count) only changes when the command re-runs. Wa
 
 Menu items run arbitrary `onAction` code, so kills and restarts call `killServer` / `restartServer` directly: instant, no window. Starts do not spawn inline. A start's outcome takes seconds and needs bind-watching, failure toasts, and log capture, all of which the dashboard's spawn state machine already owns (see [Spawn Flow](Spawn-Flow)). So a start item launches the dashboard with the same single-target `launchContext.spawn` payload the picker uses, and the user watches the usual Starting toast. Re-implementing a silent spawn path in the menu bar would fork that machinery for a worse experience.
 
+## Kill All without a confirm
+
+Per-project "Kill All N Servers" diverges from the dashboard rule that bulk kills confirm first. That is deliberate, decided with the user (2026-07-02): `confirmAlert` is built for commands running in the Raycast window and is not part of the menu bar surface, so the choice was between no bulk kill, a hidden Option-key variant, and a visible unconfirmed item. The dashboard confirms because `⌃⇧X` is one fat-fingerable keystroke from anywhere; a menu click on an item that names its own blast radius is already deliberate. Guardrails instead of a dialog:
+
+- shown only when the project runs 2+ servers (with one server, the per-server Kill is the same action),
+- the count lives in the label ("Kill All 3 Servers"), bottom placement per the dashboard's high-blast-radius convention ([UI Conventions](UI-Conventions)),
+- recovery is cheap by design: the killed project immediately surfaces in the frecency-ranked Start section.
+
+The kill loop uses `Promise.allSettled`: menu data is a snapshot, so a server can die between menu open and click, and one stale pid must not stop the rest.
+
 ## Frecency namespace
 
 The Start section sorts recents with `useFrecencySorting` (namespace `project-starts`, key = canonical cwd) and calls `visitItem` on every start. The Start picker is expected to adopt the same namespace (Roadmap Phase 5), so ranking accrues across surfaces from day one.
