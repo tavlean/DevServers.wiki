@@ -26,7 +26,7 @@ Menu items run arbitrary `onAction` code, so kills and restarts call `killServer
 Per-project "Kill All N Servers" diverges from the dashboard rule that bulk kills confirm first. That is deliberate, decided with the user (2026-07-02): `confirmAlert` is built for commands running in the Raycast window and is not part of the menu bar surface, so the choice was between no bulk kill, a hidden Option-key variant, and a visible unconfirmed item. The dashboard confirms because `⌃⇧X` is one fat-fingerable keystroke from anywhere; a menu click on an item that names its own blast radius is already deliberate. Guardrails instead of a dialog:
 
 - shown only when the project runs 2+ servers (with one server, the per-server Kill is the same action),
-- the count lives in the label ("Kill All 3 Servers"), bottom placement per the dashboard's high-blast-radius convention ([UI Conventions](UI-Conventions)),
+- the count lives in the label ("Kill Both Servers" for a pair, "Kill All 3 Servers" beyond), bottom placement per the dashboard's high-blast-radius convention ([UI Conventions](UI-Conventions)),
 - recovery is cheap by design: the killed project immediately surfaces in the frecency-ranked Start section.
 
 The kill loop uses `Promise.allSettled`: menu data is a snapshot, so a server can die between menu open and click, and one stale pid must not stop the rest.
