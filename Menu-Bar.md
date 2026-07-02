@@ -10,10 +10,9 @@ Consequence: the menu paints from a `Cache` snapshot first (instant, possibly st
 
 ## Why the title count needs pokes
 
-The menu bar title (the running count) only changes when the command re-runs. Waiting for the 1m interval would leave a killed server in the count for up to a minute, so mutations poke the command awake with `launchCommand({ name: "menubar", type: LaunchType.Background })`:
+The menu bar title (the running count) only changes when the command re-renders. Waiting for the 1m interval would leave a killed server in the count for up to a minute, so the dashboard pokes the command awake after kill / restart / spawn-detected with `launchCommand({ name: "menubar", type: LaunchType.Background })`.
 
-- the dashboard pokes after kill / restart / spawn-detected,
-- the menu bar pokes itself after its own kill/restart actions (best effort: Raycast rejects overlapping background launches, and the interval is the fallback).
+The menu bar does NOT poke itself after its own kill/restart actions (PR review finding, 2026-07-02): the handler's `refresh()` already re-renders the still-loaded command with the fresh count, and Raycast drops overlapping background launches of the same command, so a self-poke is a likely no-op that can only add a redundant process scan.
 
 `pokeMenuBar()` wraps the call in try/catch because `launchCommand` throws when the user has disabled the menu bar command, and a disabled menu bar must never break a dashboard kill.
 
