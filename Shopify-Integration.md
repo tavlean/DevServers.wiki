@@ -6,11 +6,9 @@ Living notes for Shopify CLI dev-server support.
 
 Treat Shopify local development servers as first-class Dev Servers rows while preserving the extension's OS-driven detection model.
 
-The dashboard should catch Shopify servers started from any terminal, package script, or tool. Start/restart support should grow in layers without making the generic Node/Bun path brittle.
+The dashboard should catch Shopify servers started from any terminal, package script, or tool. Start/restart support lives in the shared spawn path so the generic Node/Bun path stays boring.
 
 ## Supported now
-
-Phase 1 adds running-server detection and display only.
 
 - Detect global Shopify CLI dev processes that are not launched from `node_modules`.
 - Recognize these commands:
@@ -22,12 +20,17 @@ Phase 1 adds running-server detection and display only.
   - `shopify-app` -> Shopify App
   - `shopify-hydrogen` -> Hydrogen
 - Keep the existing runtime tag behavior. Shopify CLI currently runs under Node, so the runtime remains `node`.
+- Start and restart pure theme roots via `shopify theme dev`. A theme root is `layout/theme.liquid` or `shopify.theme.toml`; no `package.json` is required.
+- Start and restart app roots via package scripts when present, or `shopify app dev` when `shopify.app.toml` exists and no dev script is usable.
+- Detect Hydrogen before the `shopify.app.toml` marker. Hydrogen projects can also carry app markers, but `@shopify/hydrogen` is the more specific signal.
 
 Implementation:
 
 - `src/servers.ts`: `detectShopifyTool(command)` classifies Shopify CLI dev commands.
 - `src/servers.ts`: `isCandidate` accepts Shopify CLI dev commands in addition to `node_modules` and bare Bun candidates.
 - `src/tool-display.ts`: labels and colors for Shopify tags.
+- `src/start.tsx`: `guessFramework(cwd)` uses theme markers first, then the Hydrogen dependency, then the app marker.
+- `src/servers.ts`: `findProjectRoot` accepts theme/app roots, and `planSpawn` falls back to Shopify CLI commands when scripts do not cover the project.
 
 ## Detection contract
 
@@ -52,20 +55,23 @@ shopify theme language-server
 
 The detector should stay strict. A process merely containing the word `shopify` is not enough; it must be a Shopify CLI dev command.
 
+## Start/restart contract
+
+Package scripts still win. Scaffolded Shopify apps, Hydrogen storefronts, and themes that wrap `shopify theme dev` in `concurrently` should keep their project-owned script as the launch surface.
+
+The Shopify CLI fallbacks are only for roots the generic script path cannot start: pure themes and app roots without a usable dev script. First-run auth/store selection stays a log-surfaced caveat, because the CLI prompts for login and store choice and a detached spawn cannot answer.
+
+## Theme port fallback
+
+`shopify theme dev` has no next-free-port fallback and dies with `EADDRINUSE` when 9292 is taken (Shopify/cli#5554). Before starting a theme, the extension probes the default bind and exports `SHOPIFY_FLAG_PORT` with the next free port when needed.
+
+An environment variable was chosen instead of adding `--port` to argv because it reaches every wrapping shape: bare theme roots and `dev` scripts that nest the CLI under another tool. A user-written `--port` still wins because Shopify CLI gives explicit flags precedence over env.
+
+Parallel starts reserve picked ports for the same 15s window as the spawn watchdog. The probe socket closes before Shopify binds, so the reservation prevents two selected theme worktrees from being handed the same apparently-free fallback port.
+
 ## Planned phases
 
-### Phase 2: Start/restart support
-
-Add Shopify to the start pipeline without changing the dashboard UI.
-
-- Add `shopify theme dev`, `shopify app dev`, and `shopify hydrogen dev` to the dev-script heuristic.
-- Keep package scripts as the preferred path when `package.json` exists. This supports workflows like `concurrently ... shopify theme dev`.
-- Add a project-root resolver for pure Shopify themes with no `package.json`.
-- For pure themes, start with `shopify theme dev` from the theme root.
-- Keep startup output in the existing per-project spawn log.
-- Surface first-run auth/store issues through the existing timeout toast and log action.
-
-### Phase 3: Shopify-specific actions
+### Shopify-specific actions
 
 Use Shopify CLI output when the extension started the process.
 
@@ -74,7 +80,7 @@ Use Shopify CLI output when the extension started the process.
 - Parse the shareable preview link for `shopify theme dev`.
 - Add row actions such as Open Theme Editor and Copy Preview Link when the URLs are known.
 
-### Phase 4: App and Hydrogen polish
+### App and Hydrogen polish
 
 Handle multi-port Shopify sessions more deliberately.
 

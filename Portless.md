@@ -8,6 +8,12 @@ Custom local domain detection. In `src/aliases.ts`.
 
 Portless's `~/.portless/` state files are internal. The text output is its public, human-readable interface, and far more stable.
 
+## Resolve once, execute directly
+
+The portless binary and login-shell PATH are resolved once and persisted in Raycast's cache. Earlier versions spawned `/bin/zsh -ilc "portless list"` on every poll, which re-sourced `~/.zshrc` and made nvm-heavy shells dominate refresh time. On a typical nvm setup this moves the portless step from roughly 1s to 100ms per poll.
+
+The cached PATH still matters because the portless script's `#!/usr/bin/env node` needs to find the same Node the login shell would have found.
+
 ## Hard 3s timeout
 
 The call sits inside `fetchServers`' `Promise.all`. A hung portless daemon would otherwise stall every dashboard refresh. On timeout we fall back to plain `localhost:PORT` rows.
@@ -24,4 +30,4 @@ Child processes spawned by portless (next, vite, etc.) resolve to their own fram
 
 ## Cross-platform note
 
-The current implementation uses `/bin/zsh -ilc "portless list"`. Windows port would need the equivalent through PowerShell; see [Process Detection](Process-Detection).
+The current resolver uses `/bin/zsh -ilc` once, then executes the resolved binary directly. Windows port would need the equivalent resolution through PowerShell; see [Process Detection](Process-Detection).

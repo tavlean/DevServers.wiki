@@ -28,7 +28,7 @@ idle → pending → confirming → spawning → done
 - **pending**: `launchContext.spawn` present, waiting for first `fetchServers` so confirms reflect current state
 - **confirming**: multi-folder confirm (if N>1 and `confirmMultiStart` pref is on), then batch restart confirm
 - **spawning**: toast shown, kill+spawn done, watching `servers` state for every expected cwd
-- **done**: terminal. Toast either flipped to Success (auto-hides after 2.5s) or silently hidden on the 15s timeout
+- **done**: terminal. Toast either flipped to Success (auto-hides after 2.5s) or escalated after the 15s timeout
 
 Three small effects: flow (driven by `phase`), watch (driven by `servers`), timeout. There's no separate `setInterval` poll; the dashboard's existing polling drives matching, with cadence accelerated to 1s **only during `spawning`**. Earlier it also fast-polled `pending`/`confirming`, but `confirming` blocks on a `confirmAlert` that can sit open indefinitely, and 1s polling there produced a recurring "rendering a lot" warning (see [Raycast Quirks](Raycast-Quirks)). Nothing is spawning in those phases, so fast-polling them bought nothing.
 
@@ -37,6 +37,10 @@ Three small effects: flow (driven by `phase`), watch (driven by `servers`), time
 A toast created right before `launchCommand` flashes for a fraction of a second and doesn't survive the navigation. Creating it from the dashboard means it persists through the whole wait.
 
 Mutations propagate while the dashboard is alive: `toast.title = "X is running"; toast.style = Toast.Style.Success` works as expected. The watch effect uses this to transition the toast on detection, then schedules `toast.hide()` after 2.5s.
+
+On the 15s bind timeout, the failure toast reads the spawn log before choosing wording. If the missing server died on a port conflict, the toast says `"Port conflict: a port is already in use by another process"` instead of the generic not-detected message, and its View Startup Log action opens the log for the server that actually hit the conflict.
+
+The startup-log detail view live-tails while open, refreshing every 2s. That keeps slow boots and crash loops visible without asking the user to refresh by hand.
 
 ## Confirms
 
