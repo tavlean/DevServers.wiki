@@ -46,9 +46,15 @@ They were not merely noisy. **Restart on a helper row killed `workerd` and start
 
 The rule deliberately stops short of hiding an ephemeral-port process in a project with **no** surviving real server. Nothing anchors it, and something is genuinely listening, so a row is the honest answer.
 
-### Known gap: helpers leak on kill
+### Helpers are reaped, because hiding them was not enough
 
-Killing a dev server does not reap its reparented helpers, because they are no longer its children. They keep running and holding their ephemeral ports until the machine restarts. Suppression hides them from the list, which makes this quieter rather than fixed. Reaping same-cwd ephemeral listeners alongside a kill is the obvious next step and has not been done.
+Killing a dev server does not take its reparented helpers with it: they are nobody's children by then, so they keep running and holding their ephemeral ports until the machine restarts. Two more accumulated per restart.
+
+Suppression alone could not cover this, and the reason is worth keeping. **Rule 2 is only true while a real server is listening**, and a restart is precisely the moment that stops being true. So the entire accumulated pile surfaced in the gap between the old server dying and the new one binding, then vanished when the new one came up. Observed as sixteen rows flashing in and out on the fourth restart of one project.
+
+`reapProjectHelpers` in `src/servers.ts` closes it. It runs inside `restartServer` between the kill and the respawn, and after every dashboard kill (single, per-project, and Kill All). It **backs out entirely if any listener on a deliberate port still has that cwd**, so a project running two dev servers keeps the survivor's plumbing. SIGTERM, not SIGKILL: this is cleanup, not a port we are racing to reclaim.
+
+Reaping is hygiene layered on top of the kill the user asked for, so every failure inside it is swallowed. It must never turn a successful kill into a failed one.
 
 ## Displayed-port LAN exposure
 
