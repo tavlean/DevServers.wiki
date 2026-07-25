@@ -38,7 +38,14 @@ A toast created right before `launchCommand` flashes for a fraction of a second 
 
 Mutations propagate while the dashboard is alive: `toast.title = "X is running"; toast.style = Toast.Style.Success` works as expected. The watch effect uses this to transition the toast on detection, then schedules `toast.hide()` after 2.5s.
 
-On the 15s bind timeout, the failure toast reads the spawn log before choosing wording. If the missing server died on a port conflict, the toast says `"Port conflict: a port is already in use by another process"` instead of the generic not-detected message, and its View Startup Log action opens the log for the server that actually hit the conflict.
+On the 15s bind timeout, the failure toast reads the spawn log before choosing wording. `diagnoseSpawnFailure` in `src/index.tsx` names two causes instead of falling back to the generic not-detected message:
+
+- **Port conflict** (`EADDRINUSE`): another process already owns the port.
+- **Portless proxy down**: a dev script wrapped in `portless run` needs the portless proxy already running, and a detached spawn has no TTY for its sudo prompt. See [Portless](Portless).
+
+Both read as "the extension broke" while the real cause and the fix sit outside the extension, which is what earns them a named message. The View Startup Log action targets the server that actually hit the named failure rather than just the first missing one, so the message and the log the user lands on tell the same story when several servers failed for different reasons.
+
+The log scan is scoped to the bytes written by the current spawn, so an error an earlier run hit and since resolved never matches.
 
 The startup-log detail view live-tails while open, refreshing every 2s. That keeps slow boots and crash loops visible without asking the user to refresh by hand.
 

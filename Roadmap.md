@@ -2,7 +2,7 @@
 
 Rewritten 2026-07-02 as the single authoritative plan. It consolidates the previous roadmap (2026-06-05) with a new feature push: menu bar command, per-server CPU/memory, and Raycast AI tools. Changes from the previous version: the Shopify start/restart section shipped in the 2026-06-10 release and now lives in [Shopify Integration](Shopify-Integration); the one-line "menu-bar mode" idea grew into Phase 1; kill-undo and default-folder kept their scoped notes as Phases 4 and 6; per-project script override moved to "Later, deliberately".
 
-**Current phase: 1 (menu bar command).** Update this line and the checkboxes as phases complete.
+**Current phase: 2 (CPU and memory per server).** Update this line and the checkboxes as phases complete.
 
 ## Vision
 
@@ -35,7 +35,7 @@ The plan relies on these; doc paths are from developers.raycast.com. Re-verify i
 
 Each phase ships independently: code + README + CHANGELOG in one commit series, `npm run lint` clean.
 
-- [ ] **Phase 1: Menu bar command** (with F1 and F3). Status 2026-07-02: implemented (commit c8e7b5b, lint and build green); check off after a manual `ray dev` pass confirms the menu, kills, and starts behave. Decisions documented in [Menu Bar](Menu-Bar).
+- [x] **Phase 1: Menu bar command** (with F1 and F3). Shipped in the 2026-07-02 release, then polished in the 2026-07-09 release: project-name-first rows, real favicons, and pruning of deleted-folder recents. F1 (snapshot cache) lives in `src/snapshot.ts`; F3 (frecency) is wired in `src/menubar.tsx` and still awaits Phase 5 to reach the Start picker. Decisions documented in [Menu Bar](Menu-Bar).
   - Manifest: `"mode": "menu-bar"`, `"interval": "1m"`. Title shows the running-server count (icon only when zero, so an empty menu bar stays quiet). Tooltip "Dev Servers".
   - Menu: one section per project (matching the dashboard's grouping), one submenu per server titled `name · port` with framework icon; inside: Open in Browser, Open Localhost URL, Restart, Kill, Copy URL, Copy Port, Open in Editor / Terminal (when the preference is set). A final section starts recent projects, frecency-sorted (F3), plus "Open Dashboard" and "Start Dev Server…" items that `launchCommand` the existing view commands.
   - Interaction decisions: kills and restarts run directly in `onAction` against `servers.ts` (no window opens), then background-relaunch the menu bar command to refresh itself and call `updateCommandMetadata` for the root-search subtitle. Starts launch the dashboard with the existing `launchContext` spawn flow instead of spawning inline: the dashboard owns the spawn state machine, bind-polling, and failure toasts (see [Spawn Flow](Spawn-Flow)), and the user gets visible progress for an action whose outcome takes seconds.

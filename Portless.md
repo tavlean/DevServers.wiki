@@ -22,6 +22,20 @@ The call sits inside `fetchServers`' `Promise.all`. A hung portless daemon would
 
 Every failure mode (not installed, command-not-found, timeout, parse error) silently returns an empty map. The UI degrades to plain `localhost:PORT` rows. Portless is treated as an enhancement, never a runtime dependency.
 
+## The proxy must already be running to start a wrapped dev script
+
+A dev script wrapped in `portless run` needs the portless proxy up before we spawn it. When the proxy is down, portless tries to auto-start it, finds no TTY to run sudo on, and exits before the framework ever boots:
+
+```
+Proxy is not running and no TTY is available for sudo.
+```
+
+Our spawn is always detached with stdio pointed at a log file, so there is never a TTY. This is the common failure right after a reboot, and it is why `diagnoseSpawnFailure` names it on the failure toast (see [Spawn Flow](Spawn-Flow)).
+
+The fix is on the user's machine rather than in the extension: `portless service install` registers a startup service so the proxy is up from boot.
+
+A NOPASSWD sudoers rule does not help. Portless checks for a TTY before it attempts sudo, so `sudo -n` never gets tried.
+
 ## Portless daemon filtered out
 
 The portless proxy daemon itself is a node process out of `node_modules/portless/` that binds 80/443/1355. Without filtering it would appear as a phantom dev server row. See the `tool === "portless"` skip in `fetchServers`.

@@ -14,11 +14,11 @@ Each page covers one thing. Load the page you need; skip the rest.
 - **[Framework Detection](Framework-Detection)**: two detection paths (live process vs `package.json`) and the tag label/color styling.
 - **[Favicons](Favicons)**: detection order, CORS/data-URI inlining, the two-tier (port + cwd) cache.
 - **[Recents](Recents)**: LocalStorage layer, write points, favicon caching, passive migration.
-- **[Shopify Integration](Shopify-Integration)**: running-server detection, planned start support, and Shopify-specific follow-ups.
+- **[Shopify Integration](Shopify-Integration)**: running-server detection, theme and app start support, the 9292 port fallback, and Shopify-specific follow-ups.
 
 ## Things to know
 - **[Raycast Quirks](Raycast-Quirks)**: bugs and gotchas in Raycast itself, with workarounds.
-- **[Portless](Portless)**: custom domain integration.
+- **[Portless](Portless)**: custom domain integration, and why a wrapped dev script needs the proxy already running.
 - **[UI Conventions](UI-Conventions)**: shortcuts, panel ordering.
 
 ## History
