@@ -45,6 +45,19 @@ On the 15s bind timeout, the failure toast reads the spawn log before choosing w
 
 Both read as "the extension broke" while the real cause and the fix sit outside the extension, which is what earns them a named message. The View Startup Log action targets the server that actually hit the named failure rather than just the first missing one, so the message and the log the user lands on tell the same story when several servers failed for different reasons. The scan stops at the first target it can diagnose, since one named cause is all the toast can show.
 
+### Budget: one line, and the title is all of it
+
+A toast renders the message dimmed after the title on the same line, so a long title elides the message to a word or two. Anything that matters therefore goes in the **title**:
+
+| | title | message | actions |
+| --- | --- | --- | --- |
+| portless proxy down | `Portless proxy isn't running` | project name | Copy Fix Command, View Startup Log |
+| port conflict | `Port already in use` | project name | View Startup Log |
+| undiagnosed (start) | `myapp hasn't started` | none | View Startup Log |
+| undiagnosed (restart) | `Restart timed out` | project name | View Startup Log |
+
+The project name is demoted to the message on purpose: it only answers "which one", which the user usually already knows, so it is the right thing to lose when the line runs out. A fix we can name becomes an **action** rather than prose, because a button can't be truncated and it saves retyping the command. Earlier wording put the whole explanation in the message (93 characters for the portless case) where none of it was readable.
+
 The log scan is scoped to the bytes written by the current spawn, so an error an earlier run hit and since resolved never matches. It seeks to that offset rather than reading the file and discarding the front: the log is opened append-only and never rotated, so it holds every run for that project until the OS clears `tmpdir`.
 
 Restart escalates the same way. See [Start vs Restart](#start-vs-restart-two-different-detection-strategies) below.

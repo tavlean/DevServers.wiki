@@ -46,6 +46,10 @@ Open in Editor mirrors Open in Terminal but is hidden until the shared Editor Ap
 
 View Startup Log is available from server rows and failure toasts. The detail view follows the log every 2s while open, so it can serve as a live diagnostic surface instead of a static snapshot.
 
+### Toast copy
+
+A toast is one line, and the message is dimmed onto the end of the title, so a long title leaves a word or two of message visible. Write the **title** as the thing the user needs to know, keep it under roughly 30 characters, and treat the message as expendable detail. When a failure has a known fix, attach it as an action (`Copy Fix Command`) instead of writing the command into the text: actions can't be truncated. See [Spawn Flow](Spawn-Flow) for the failure-toast table.
+
 ## Preferences placement: extension-level vs per-command
 
 `terminalApp` and `editorApp` live in the **extension-level** `preferences` array in `package.json`, not under either command. Raycast merges extension-level preferences into every command's `getPreferenceValues`, so both **Dev Servers** and **Start Dev Server** read the shared values unchanged, but the user configures each app **once** instead of once per command. "Open in Terminal" and "Open in Editor" exist in both commands and should behave identically, so shared values are correct.

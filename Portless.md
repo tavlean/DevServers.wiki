@@ -42,7 +42,7 @@ Match on the **whole sentence**, not the `Proxy is not running` prefix. Portless
 
 A dev script that shells out to `doctor` or `proxy stop` around the server would otherwise put the prefix in the log and get a slow boot reported as a downed proxy.
 
-The fix is on the user's machine rather than in the extension: `portless service install` registers a startup service so the proxy is up from boot.
+The fix is on the user's machine rather than in the extension: `portless service install` registers a startup service so the proxy is up from boot. The toast carries it as a **Copy Fix Command** action rather than printing it, since toast text gets truncated and a button does not.
 
 A NOPASSWD sudoers rule does not help. Portless checks for a TTY before it attempts sudo, so `sudo -n` never gets tried.
 
