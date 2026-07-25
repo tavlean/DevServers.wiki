@@ -143,6 +143,8 @@ The body is the log and nothing else. It used to open with a heading repeating t
 
 ## Auto-open
 
+> **Open bug:** auto-open does not fire when a server is started from the menu bar, though it does from the dashboard. Four causes are already ruled out by experiment. See [Auto-Open Investigation](Auto-Open-Investigation) before touching this.
+
 **The dashboard reads `autoOpenInBrowser` itself.** It is an extension-level preference, so every command already sees the same value, and the dashboard is where the opening happens. `SpawnRequest` deliberately does **not** carry it.
 
 It used to. Each caller read the preference and posted its own copy through the launch context, and the dashboard trusted the copy. Two sources of truth for one boolean, which duly disagreed: starting from the menu bar opened no tab while the identical start from the dashboard did. The fix was not to work out which copy was wrong but to delete the copy, so no caller can contradict the setting.

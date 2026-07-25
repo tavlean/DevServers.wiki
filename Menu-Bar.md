@@ -40,3 +40,7 @@ The Start section sorts recents with `useFrecencySorting` (namespace `project-st
 - `interval: "1m"`: the manifest docs state a 1m minimum (the background-refresh page says 10s; the manifest wins for store safety).
 - `updateCommandMetadata({ subtitle: "N running" })` keeps the root-search row informative for free on every run.
 - Menu bar commands are macOS-only, which is fine today and noted against the Windows port in the [Roadmap](Roadmap).
+
+## Known bug: auto-open
+
+Starting a project from the menu bar's Start section does not open the browser, even with the preference on. The identical start from the dashboard does. See [Auto-Open Investigation](Auto-Open-Investigation), which carries the reproduction, what has been ruled out, and the instrumentation plan.
