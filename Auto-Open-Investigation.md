@@ -19,7 +19,7 @@ This has been reported before and "fixed" once already, in `b1ffb46` (2026-07-07
 
 1. **The menu bar's wiring.** Traced end to end. `launchRecent` passed the preference correctly, and `b1ffb46` had already promoted `autoOpenInBrowser` to extension level so the menu bar could read it. No defect found by reading.
 2. **`/usr/bin/open -g` being broken or blocked.** Run directly from a shell, and again through `execFile` exactly as `openInBackground` calls it. Both returned cleanly and both put a real tab in the reporter's browser, confirmed visually. The subprocess works.
-3. **The subprocess failing silently.** A fallback to Raycast's `open()` was added for the case where `openInBackground` rejects. The symptom did not change, which means **the open is never attempted at all** — control is not reaching the call.
+3. **The subprocess failing silently.** A fallback to Raycast's `open()` was added for the case where `openInBackground` rejects. The symptom did not change, which means **the open is never attempted at all**. Control is not reaching the call.
 4. **The preference being passed wrongly through the launch context.** `autoOpen` was carried in `SpawnRequest` by every caller, making a second source of truth. It has been **removed entirely**; the dashboard now reads `prefs.autoOpenInBrowser` itself in `src/index.tsx`. The symptom did not change.
 
 Point 4 is the important one, and it sharpens the problem considerably. The dashboard now runs the *same code reading the same preference* on both paths. That leaves very little room.
@@ -77,9 +77,9 @@ What the transcripts tell you:
 
 ## Related code
 
-- `src/index.tsx` — `openAutomatically`, the watch effect, `autoOpen` read from prefs.
-- `src/servers.ts` — `openInBackground` (`/usr/bin/open -g`), `canonicalCwd`.
-- `src/menubar.tsx` — `launchRecent`, and the `canonicalCwd` comparisons around `runningCwds`.
-- `src/start.tsx` — `launchSpawn`, which still reads the preference for the one-time hint only.
+- `src/index.tsx`: `openAutomatically`, the watch effect, `autoOpen` read from prefs.
+- `src/servers.ts`: `openInBackground` (`/usr/bin/open -g`), `canonicalCwd`.
+- `src/menubar.tsx`: `launchRecent`, and the `canonicalCwd` comparisons around `runningCwds`.
+- `src/start.tsx`: `launchSpawn`, which still reads the preference for the one-time hint only.
 
 See also [Spawn Flow](Spawn-Flow) for why auto-open opens in the background at all.
