@@ -129,7 +129,7 @@ All three exit 0 = pass for criterion 1. Criteria 2-12 are the manual checklist 
 
 ## Guardrails
 
-- Work on a **branch off `main`**; the toast release (commits through `f46e67c`) is in store review. Do not amend or revert published commits. Do not push.
+- Work on the branch **`pending-start-rows`**, created off `main` (create it if absent). The toast release (commits through `f46e67c`) passed store review on 2026-07-25 and merges shortly; main must stay clean so `/pull-contributions` can reconcile the CHANGELOG there without conflict. Do not amend or revert published commits. Do not push. Checkpoint-commit on the branch after each working increment.
 - Do not touch the published entries in `CHANGELOG.md`. Add a new unreleased `{PR_MERGE_DATE}` entry for this feature.
 - Do not modify `restart()` beyond what already shipped, and do not add pending rows for restarts.
 - Do not inject synthetic entries into the `useCachedPromise` data or use `mutate`/`optimisticUpdate` for pending state.
@@ -143,6 +143,6 @@ All three exit 0 = pass for criterion 1. Criteria 2-12 are the manual checklist 
 The executor has no access to the conversation that produced this spec. Verify each; if any fails, stop and reassess rather than adapt silently:
 
 1. `src/index.tsx` still contains `SPAWN_FAILURE`, `copyFixAction`, `diagnoseSpawnFailure`, `SpawnLogView`, and the three-effect spawn machine (`spawnFlowFired` ref, watch effect, watchdog effect). Locate by symbol; line anchors above are from commit `f46e67c`.
-2. The store PR containing the toast rework has merged (check `CHANGELOG.md` head entry no longer says `{PR_MERGE_DATE}`, or `git log` shows a Pull contributions merge after `f46e67c`). If it has not merged, branch from `main` anyway but expect a changelog conflict on the unreleased entry.
+2. Whether the store PR containing the toast rework has merged yet (check whether `CHANGELOG.md`'s head entry still says `{PR_MERGE_DATE}`, or whether `git log` shows a Pull contributions merge after `f46e67c`). It passed review on 2026-07-25, so either state is expected. Not a blocker either way: work on the `pending-start-rows` branch and add this feature's changelog entry as a new unreleased section above the head entry.
 3. `@raycast/utils` exports `getProgressIcon` at the installed version.
 4. Server rows still use `id={String(server.pid)}` and sections are still grouped by `projectKey` in unsorted PID order.
