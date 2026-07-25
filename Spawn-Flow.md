@@ -71,7 +71,21 @@ An earlier version used `getProgressIcon` to count down the 15s watchdog. It was
 
 Starting a project that currently shows a failed row rewrites that entry by cwd, resetting it to starting with a fresh `logStart` and `startedAt` rather than stacking a second row. A server that binds *after* being marked failed needs no special case: its cwd appears in `servers`, so the derived rule drops the failed row on the spot.
 
-Restarts deliberately get no pending rows. `restart()` runs its whole state machine inside one async function, and lifting it into shared state is a later job.
+### How long a failed row lives
+
+Three ways it goes, and they are worth stating plainly because users ask:
+
+1. **Dismiss** (`⌘⇧D`) deletes the entry.
+2. **The project starts.** The cwd appears in `servers`, the derived rule drops the failed row, and the real one takes its place.
+3. **The command unloads.** Pending state is in-memory `useState`, and Raycast unloads a view command from memory when the user goes back to root search, which discards it.
+
+The third is the one that surprises people, because **closing the Raycast window is not the same as popping to root**. Dismissing the window leaves the command loaded, so reopening the dashboard shows the same failed rows; going back to root search and re-entering gives a clean list. That is Raycast's documented [lifecycle](https://developers.raycast.com/information/lifecycle), not something this extension chooses.
+
+Failed rows do not expire on a timer, on purpose. A failure that clears itself while the user is looking elsewhere is the exact weakness of the toast this feature replaced.
+
+### Restarts get no pending rows
+
+ `restart()` runs its whole state machine inside one async function, and lifting it into shared state is a later job.
 
 ## Toast lives on the dashboard
 
@@ -110,6 +124,8 @@ See [Start vs Restart](#start-vs-restart-two-different-detection-strategies) bel
 The startup-log detail view live-tails while open, refreshing every 2s. That keeps slow boots and crash loops visible without asking the user to refresh by hand, and it is why **Copy Log**, not Refresh, is the ↵ action: the view has already made refreshing by hand pointless.
 
 The body is the log and nothing else. It used to open with a heading repeating the navigation title and close with a full tmpdir path long enough to wrap mid-token, which cost the top and bottom of a view whose whole job is fitting output on screen. The path is now **Copy Log Path** (`⌘⇧C`).
+
+**Opened from a failed start row, the view shows that attempt only.** `SpawnLogView` takes an optional `logStart` and slices the file from that byte, the same slice `diagnoseSpawnFailure` reads. This matters because the log is append-only and never rotated: by the fourth restart of a crashing project the file is four near-identical failures deep, oldest first, and the run the user opened the view to read is the one scrolled off the bottom. Server rows pass no offset, since no single attempt is in question there, and **Show Full Log** (`⌘⇧L`) toggles. An offset past the end of the file means the log was cleared underneath us, and the view falls back to showing everything.
 
 ## Auto-open opens behind the window
 
