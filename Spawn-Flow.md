@@ -141,13 +141,19 @@ The body is the log and nothing else. It used to open with a heading repeating t
 
 **Opened from a failed start row, the view shows that attempt only.** `SpawnLogView` takes an optional `logStart` and slices the file from that byte, the same slice `diagnoseSpawnFailure` reads. This matters because the log is append-only and never rotated: by the fourth restart of a crashing project the file is four near-identical failures deep, oldest first, and the run the user opened the view to read is the one scrolled off the bottom. Server rows pass no offset, since no single attempt is in question there, and **Show Full Log** (`⌘⇧L`) toggles. An offset past the end of the file means the log was cleared underneath us, and the view falls back to showing everything.
 
-## Auto-open opens behind the window
+## Auto-open
 
-When `autoOpen` is on, the watch effect opens each URL through `openInBackground` in `src/servers.ts` (`/usr/bin/open -g`), **not** Raycast's `open()`.
+**The dashboard reads `autoOpenInBrowser` itself.** It is an extension-level preference, so every command already sees the same value, and the dashboard is where the opening happens. `SpawnRequest` deliberately does **not** carry it.
+
+It used to. Each caller read the preference and posted its own copy through the launch context, and the dashboard trusted the copy. Two sources of truth for one boolean, which duly disagreed: starting from the menu bar opened no tab while the identical start from the dashboard did. The fix was not to work out which copy was wrong but to delete the copy, so no caller can contradict the setting.
+
+The open itself goes through `openInBackground` in `src/servers.ts` (`/usr/bin/open -g`), **not** Raycast's `open()`, falling back to `open()` if the subprocess fails.
 
 Raycast's `open()` activates the browser, and Raycast hides its own window the instant it loses focus. So a second or two after a start the dashboard tore itself away, which reads as a crash and takes the rest of the window with it: Copy URL for a different browser, Open in Terminal, everything. `open -g` is the only non-activating open on macOS; there is no `@raycast/api` option for it.
 
 The rule: **the extension acting on its own opens in the background; the user pressing a key opens in the foreground.** Row actions and menu-bar items keep Raycast's `open()`, because going to the browser is the entire point of pressing return on a URL.
+
+The fallback exists because a subprocess has more ways to fail than an API call, and the failure was being swallowed. That made "opened behind your window" and "did nothing" identical from outside, which is also what a disabled preference looks like. Foreground is a worse outcome than background and a much better one than silence.
 
 Note that auto-open fires the moment the port binds, which for wrangler-style stacks can be before the app can actually serve a request. That is not something the port check can see.
 
