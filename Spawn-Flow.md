@@ -34,7 +34,7 @@ Three small effects: flow (driven by `phase`), watch (driven by `servers`), time
 
 ## Pending start rows
 
-Every target that spawns gets a synthetic row in a `Starting` section at the top of the dashboard, held in a `pendingStarts` map keyed by cwd (`src/index.tsx`). While starting, the row shows a `getProgressIcon` ring filling toward `SPAWN_TIMEOUT_MS` and a yellow `Starting…` tag. On the 15s timeout it turns red, takes the diagnosed cause as its subtitle, and carries the remedies as row actions.
+Every target that spawns gets a synthetic row in a `Starting` section at the top of the dashboard, held in a `pendingStarts` map keyed by cwd (`src/index.tsx`). While starting, the row spins and carries a yellow `Starting…` tag. On the 15s timeout it turns red, takes the diagnosed cause as its subtitle, and carries the remedies as row actions. Selection moves onto the row at spawn and follows it through to the server row it becomes.
 
 Three rules make it work:
 
@@ -42,7 +42,18 @@ Three rules make it work:
 - **It is its own state slice**, not synthetic entries in the `useCachedPromise` data. Every kill and restart handler runs an `optimisticUpdate` filter over that array typed as `DevServer[]`, and a fake entry would flow through all of them.
 - **Ids are namespaced** `starting:${cwd}`, so they can never collide with server rows, whose ids are bare pids.
 
-The ring needs its own clock. `fetchStableServers` hands back the previous array reference when no server changed (see [Raycast Quirks](Raycast-Quirks)), so the poll alone would leave the ring frozen; a 1s `setInterval` runs while any entry is still starting and stops when none is. The `List` also sets `filtering={{ keepSectionOrder: true }}` so a search query cannot demote the Starting section below servers already running.
+The `List` also sets `filtering={{ keepSectionOrder: true }}` so a search query cannot demote the Starting section below servers already running.
+
+### The spinner
+
+Raycast has no animated icons and no per-row `isLoading`, so the spinner is frames we swap ourselves: `spinnerIcon(frame)` builds an 8-spoke SVG data URI whose spokes fade with distance behind the head, and a 100ms interval advances the frame. Fading is what makes a stepped sequence read as continuous rotation.
+
+Two things are deliberate:
+
+- **The frame counter lives in `PendingItem`, not the dashboard.** Ten re-renders a second have to stay inside one row. Hoisting the clock re-runs the whole list, which is the exact churn `sameServers` and the polling cadence were written to avoid (see [Raycast Quirks](Raycast-Quirks)).
+- **The color is a hardcoded hex.** Raycast gives a data-URI SVG no surrounding color context, so a `currentColor` icon renders as a black square. That is the same trap `isMonochromeSvg` exists to dodge for favicons.
+
+An earlier version used `getProgressIcon` to count down the 15s watchdog. It was accurate and misleading: servers usually bind in 2 to 4 seconds, so the ring almost always vanished at 10 to 20% full, which reads as a cancelled job rather than a successful start. A spinner claims only that work is in progress, which is all we actually know.
 
 Starting a project that currently shows a failed row rewrites that entry by cwd, resetting it to starting with a fresh `logStart` and `startedAt` rather than stacking a second row. A server that binds *after* being marked failed needs no special case: its cwd appears in `servers`, so the derived rule drops the failed row on the spot.
 
@@ -83,6 +94,16 @@ A row can lead with the project name because it has a subtitle and a tag underne
 See [Start vs Restart](#start-vs-restart-two-different-detection-strategies) below for why restart still lives on a toast.
 
 The startup-log detail view live-tails while open, refreshing every 2s. That keeps slow boots and crash loops visible without asking the user to refresh by hand.
+
+## Auto-open opens behind the window
+
+When `autoOpen` is on, the watch effect opens each URL through `openInBackground` in `src/servers.ts` (`/usr/bin/open -g`), **not** Raycast's `open()`.
+
+Raycast's `open()` activates the browser, and Raycast hides its own window the instant it loses focus. So a second or two after a start the dashboard tore itself away, which reads as a crash and takes the rest of the window with it: Copy URL for a different browser, Open in Terminal, everything. `open -g` is the only non-activating open on macOS; there is no `@raycast/api` option for it.
+
+The rule: **the extension acting on its own opens in the background; the user pressing a key opens in the foreground.** Row actions and menu-bar items keep Raycast's `open()`, because going to the browser is the entire point of pressing return on a URL.
+
+Note that auto-open fires the moment the port binds, which for wrangler-style stacks can be before the app can actually serve a request. That is not something the port check can see.
 
 ## Confirms
 
