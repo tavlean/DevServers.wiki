@@ -29,6 +29,27 @@ Git project info is cached per cwd. The invalidation key is the worktree's `HEAD
 
 The dashboard's redundant-render guard compares PID, port, and branch. Branch is included because a checkout under a still-running server should update the row immediately instead of waiting for the process to restart.
 
+## Helper rows
+
+A dev server's internal sockets must not become rows of their own. `suppressHelperRows` drops a listener on two signals, both of which require an **OS-assigned port** (at or above `EPHEMERAL_PORT_MIN`, 49152). That half never lies: nobody picks 51759 on purpose, so a process listening there is plumbing. A child on a *configured* port stays visible, which is what keeps `workerd` on 8787 under `wrangler dev`, or a Hydrogen storefront under `shopify app dev`, showing as the servers they are.
+
+Given an ephemeral port, either of these hides the row:
+
+1. **Descent.** The process is a descendant of another row's process, within `ANCESTOR_SCAN_DEPTH`. The plain "forked a helper with port 0" case.
+2. **Same project.** Some other row on a deliberate port has the same cwd.
+
+### Why the second rule exists
+
+Descent alone loses to reparenting. Miniflare's `workerd` is launched by an intermediate process that then exits, so `workerd` is adopted by init and the ancestor walk finds nothing above it but pid 1. Two of them per `vite dev` surfaced as extra servers of a SvelteKit + Cloudflare project.
+
+They were not merely noisy. **Restart on a helper row killed `workerd` and started a second dev server for the same folder, leaving the first running.** Repeat and the project accumulates dev servers, each on the next port up, with a fresh pair of helpers each time. Observed on a real project as four rows where one belonged.
+
+The rule deliberately stops short of hiding an ephemeral-port process in a project with **no** surviving real server. Nothing anchors it, and something is genuinely listening, so a row is the honest answer.
+
+### Known gap: helpers leak on kill
+
+Killing a dev server does not reap its reparented helpers, because they are no longer its children. They keep running and holding their ephemeral ports until the machine restarts. Suppression hides them from the list, which makes this quieter rather than fixed. Reaping same-cwd ephemeral listeners alongside a kill is the obvious next step and has not been done.
+
 ## Displayed-port LAN exposure
 
 A PID can listen on several sockets. The displayed port is the lowest listener, and `lanExposed` is tied to that displayed port's socket, not any socket owned by the process. Otherwise a loopback-only HTTP server with a wildcard HMR socket could incorrectly offer Copy Network URL.
