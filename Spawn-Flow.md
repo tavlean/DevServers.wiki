@@ -43,9 +43,11 @@ On the 15s bind timeout, the failure toast reads the spawn log before choosing w
 - **Port conflict** (`EADDRINUSE`): another process already owns the port.
 - **Portless proxy down**: a dev script wrapped in `portless run` needs the portless proxy already running, and a detached spawn has no TTY for its sudo prompt. See [Portless](Portless).
 
-Both read as "the extension broke" while the real cause and the fix sit outside the extension, which is what earns them a named message. The View Startup Log action targets the server that actually hit the named failure rather than just the first missing one, so the message and the log the user lands on tell the same story when several servers failed for different reasons.
+Both read as "the extension broke" while the real cause and the fix sit outside the extension, which is what earns them a named message. The View Startup Log action targets the server that actually hit the named failure rather than just the first missing one, so the message and the log the user lands on tell the same story when several servers failed for different reasons. The scan stops at the first target it can diagnose, since one named cause is all the toast can show.
 
-The log scan is scoped to the bytes written by the current spawn, so an error an earlier run hit and since resolved never matches.
+The log scan is scoped to the bytes written by the current spawn, so an error an earlier run hit and since resolved never matches. It seeks to that offset rather than reading the file and discarding the front: the log is opened append-only and never rotated, so it holds every run for that project until the OS clears `tmpdir`.
+
+Restart escalates the same way. See [Start vs Restart](#start-vs-restart-two-different-detection-strategies) below.
 
 The startup-log detail view live-tails while open, refreshing every 2s. That keeps slow boots and crash loops visible without asking the user to refresh by hand.
 
@@ -66,7 +68,9 @@ Both start a server and watch for it, but they detect success differently becaus
 - **Start** (the spawn state machine above) watches for each expected **cwd to *appear*** in `servers`. Before the spawn, that cwd has no running server, so "it showed up" is the signal. Detection is woven into the dashboard's normal polling (accelerated to 1s).
 - **Restart** (`restart()` in `src/index.tsx`) can't watch for a cwd to appear, since the cwd is *already* running when you hit Restart. Instead it snapshots the **server count** for that cwd (excluding the old PID) as a baseline, kills + respawns, then polls on a staggered backoff (`[1000, 2000, 3000, 4000]`ms, ~10s total) until the count for that cwd rises above baseline. It runs its own toast and its own `revalidate` loop, separate from the spawn state machine.
 
-If you add another respawn entry point, pick the matching strategy: appears-by-cwd when starting from stopped, rises-above-baseline when replacing a live PID at the same cwd.
+Detection differs; **failure naming does not**. A restart respawns through the same `startDevServer`, so it dies of the same causes. It takes the same pre-spawn `logStart` baseline, and on timeout runs the same `diagnoseSpawnFailure` and shows the same wording and the same View Startup Log action. Only the fallback line differs, because the restart budget is ~10s rather than 15s.
+
+If you add another respawn entry point, pick the matching strategy: appears-by-cwd when starting from stopped, rises-above-baseline when replacing a live PID at the same cwd. Either way, capture `logStart` before spawning and route the timeout through `diagnoseSpawnFailure`, or that entry point will report a raw log path for a failure the other two can name.
 
 ## Earlier attempts
 

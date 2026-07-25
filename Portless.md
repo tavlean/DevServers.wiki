@@ -30,7 +30,17 @@ A dev script wrapped in `portless run` needs the portless proxy up before we spa
 Proxy is not running and no TTY is available for sudo.
 ```
 
-Our spawn is always detached with stdio pointed at a log file, so there is never a TTY. This is the common failure right after a reboot, and it is why `diagnoseSpawnFailure` names it on the failure toast (see [Spawn Flow](Spawn-Flow)).
+Our spawn is always detached with stdio pointed at a log file, so there is never a TTY. This is the common failure right after a reboot, and it is why `diagnoseSpawnFailure` names it on the failure toast, for starts and restarts alike (see [Spawn Flow](Spawn-Flow)).
+
+Match on the **whole sentence**, not the `Proxy is not running` prefix. Portless prints that prefix from three places, and only this one means a spawn died for want of a TTY:
+
+| Source | Line | Means a failed start? |
+| --- | --- | --- |
+| failed auto-start | `Proxy is not running and no TTY is available for sudo.` | yes |
+| `portless proxy stop` | `Proxy is not running.` | no |
+| `portless doctor` | `Proxy is not running on port 443.` | no |
+
+A dev script that shells out to `doctor` or `proxy stop` around the server would otherwise put the prefix in the log and get a slow boot reported as a downed proxy.
 
 The fix is on the user's machine rather than in the extension: `portless service install` registers a startup service so the proxy is up from boot.
 
