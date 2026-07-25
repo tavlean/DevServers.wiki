@@ -34,7 +34,13 @@ Three small effects: flow (driven by `phase`), watch (driven by `servers`), time
 
 ## Pending start rows
 
-Every start **and every restart** gets a synthetic row at the top of the dashboard, held in a `pendingStarts` map keyed by cwd (`src/index.tsx`). While in flight the row spins and carries a yellow `Starting…` or `Restarting…` tag; the section is titled for whichever it holds. On timeout it turns red, takes the diagnosed cause as its subtitle, and carries the remedies as row actions. Selection moves onto the row when it is created and follows it through to the server row it becomes.
+Every start **and every restart** gets a synthetic row, held in a `pendingStarts` map keyed by cwd (`src/index.tsx`). While in flight the row spins; on timeout it turns red and carries the remedies as row actions. Selection moves onto the row when it is created and follows it through to the server row it becomes.
+
+**The row lives in its own project's section**, not a separate "Starting" one. A section header names a project, and a project does not stop being itself while one of its servers boots. The separate section went stale the instant a row failed, since the header was then describing a row that had given up, and it moved the row across the list at the one moment nothing else was moving. In its project's section the row is already where it is going to land, so resolving moves nothing. Projects with something in flight sort first; within a section, pending rows sit above the servers.
+
+Because the header carries the project name, **the row spends its title on what is happening**: `Starting…`, `Restarting…`, or the diagnosed cause itself once it fails. Server rows title on host and port rather than repeating the project, and the toast-copy rule that a cause belongs in the field that always survives applies just as well to a row.
+
+Pending entries therefore carry a `projectKey`, taken from a running server for that cwd when there is one (so a restart lands among its siblings) and falling back to the cwd, which is what `projectKey` resolves to for a non-git project anyway.
 
 Three rules make it work:
 
@@ -50,7 +56,7 @@ This has to happen in render. An effect runs *after* the commit that dropped the
 
 The watch effect still pins the first started server, but skips when the cursor is already on a pending row (checked through `selectedIdRef`, so selection stays out of that effect's dependencies). Otherwise a multi-target start would drag the user off the row they were watching onto the first of the batch.
 
-The `List` also sets `filtering={{ keepSectionOrder: true }}` so a search query cannot demote the Starting section below servers already running.
+The `List` also sets `filtering={{ keepSectionOrder: true }}` so a search query cannot reorder sections and demote a project that is mid-start.
 
 ### The spinner
 
