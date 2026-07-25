@@ -83,7 +83,15 @@ The third is the one that surprises people, because **closing the Raycast window
 
 Failed rows do not expire on a timer, on purpose. A failure that clears itself while the user is looking elsewhere is the exact weakness of the toast this feature replaced.
 
-### Restarts get no pending rows
+### Restarts get rows too
+
+`restart()` puts a `Restarting…` row up **before** the kill, so the project never blinks out of the list, and pins selection to it. The row carries the cursor onto the replacement through the same render-time handoff a start uses, and a restart that times out turns red in place with the same diagnosis and remedies. Its failure toast is gone for the same reason the start one went.
+
+**Resolution had to generalise to allow this.** A restart's cwd is already in `servers`, so the "cwd is present" test that resolves a cold start would fire the instant the row appeared; and in a project running several servers from one folder, the survivors would resolve it too. Entries therefore carry `ignorePids` (everything holding that cwd at the moment the row was made, plus the pid being replaced), and `resolvingServer` is the single predicate that visibility, the cleanup effect and the selection handoff all call. They cannot drift apart. For a cold start `ignorePids` is empty, which reduces the test to the original rule.
+
+Grouping needed nothing. The replacement is the newest server for its cwd, so the newest-first order (see [UI Conventions](UI-Conventions)) already floats it to the top of its project and its project to the top of the list.
+
+While a row is in flight, the dashboard also refuses ephemeral-port rows for that cwd. `suppressHelperRows` identifies plumbing by a real server it can see, and mid-restart there isn't one; the pending row is the missing evidence. See [Process Detection](Process-Detection).
 
  `restart()` runs its whole state machine inside one async function, and lifting it into shared state is a later job.
 
