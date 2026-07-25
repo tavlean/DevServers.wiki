@@ -40,18 +40,27 @@ Three rules make it work:
 
 - **Visible rows are derived, never stored.** A pending entry renders only while its cwd is absent from `servers`, computed in render from the same array the server rows come from. That makes the handoff atomic: the synthetic row can only disappear in the render that lists the real one, so there is no frame with neither row for selection to fall through. A separate cleanup effect trims resolved entries out of state afterward, which is bookkeeping and cannot affect correctness.
 - **It is its own state slice**, not synthetic entries in the `useCachedPromise` data. Every kill and restart handler runs an `optimisticUpdate` filter over that array typed as `DevServer[]`, and a fake entry would flow through all of them.
-- **Ids are namespaced** `starting:${cwd}`, so they can never collide with server rows, whose ids are bare pids.
+- **Ids are namespaced** `starting:${cwd}` (`pendingRowId`), so they can never collide with server rows, whose ids are bare pids.
+
+### Selection crosses the handoff in render, not in an effect
+
+Selection moves onto the pending row at spawn. Carrying it to the server row is done by deriving `effectiveSelectedItemId` during render: if `selectedItemId` names a pending row whose cwd now has a server, the `List` is handed that server's pid instead.
+
+This has to happen in render. An effect runs *after* the commit that dropped the pending row, so for one frame `selectedItemId` names a row that does not exist. Raycast responds by choosing a row itself and reporting it back through `onSelectionChange`, which writes to the same state the effect is about to set, and the report wins because it arrives later. Resolving during render means the id never dangles, so there is nothing to correct. This is the concrete form of the documented unknown around "`selectedItemId` pointing at a row that isn't rendered".
+
+The watch effect still pins the first started server, but skips when the cursor is already on a pending row (checked through `selectedIdRef`, so selection stays out of that effect's dependencies). Otherwise a multi-target start would drag the user off the row they were watching onto the first of the batch.
 
 The `List` also sets `filtering={{ keepSectionOrder: true }}` so a search query cannot demote the Starting section below servers already running.
 
 ### The spinner
 
-Raycast has no animated icons and no per-row `isLoading`, so the spinner is frames we swap ourselves: `spinnerIcon(frame)` builds an 8-spoke SVG data URI whose spokes fade with distance behind the head, and a 100ms interval advances the frame. Fading is what makes a stepped sequence read as continuous rotation.
+Raycast has no animated icons and no per-row `isLoading`, so the spinner is frames we swap ourselves: `spinnerIcon(frame)` builds an SVG data URI holding a faint full-circle track with a quarter-circle arc over it (a `stroke-dasharray` trick, the same shape a CSS spinner draws), and a 100ms interval rotates that arc 30 degrees per frame. Twelve frames puts one revolution at 1.2s.
 
-Two things are deliberate:
+Three things are deliberate:
 
 - **The frame counter lives in `PendingItem`, not the dashboard.** Ten re-renders a second have to stay inside one row. Hoisting the clock re-runs the whole list, which is the exact churn `sameServers` and the polling cadence were written to avoid (see [Raycast Quirks](Raycast-Quirks)).
 - **The color is a hardcoded hex.** Raycast gives a data-URI SVG no surrounding color context, so a `currentColor` icon renders as a black square. That is the same trap `isMonochromeSvg` exists to dodge for favicons.
+- **The color is neutral grey, not the tag's yellow.** The `Starting…` tag already carries the state; a second yellow element reads as a warning about something.
 
 An earlier version used `getProgressIcon` to count down the 15s watchdog. It was accurate and misleading: servers usually bind in 2 to 4 seconds, so the ring almost always vanished at 10 to 20% full, which reads as a cancelled job rather than a successful start. A spinner claims only that work is in progress, which is all we actually know.
 
