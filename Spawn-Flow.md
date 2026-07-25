@@ -54,13 +54,16 @@ The `List` also sets `filtering={{ keepSectionOrder: true }}` so a search query 
 
 ### The spinner
 
-Raycast has no animated icons and no per-row `isLoading`, so the spinner is frames we swap ourselves: `spinnerIcon(frame)` builds an SVG data URI holding a faint full-circle track with a quarter-circle arc over it (a `stroke-dasharray` trick, the same shape a CSS spinner draws), and a 100ms interval rotates that arc 30 degrees per frame. Twelve frames puts one revolution at 1.2s.
+Raycast has no animated icons and no per-row `isLoading`, so the spinner is frames we swap ourselves: `spinnerFrame(frame)` builds an SVG data URI holding a faint full-circle track with a quarter-circle arc over it (a `stroke-dasharray` trick, the same shape a CSS spinner draws), and a 50ms interval rotates that arc 30 degrees per frame. Twelve frames puts one revolution at 600ms, close enough to the animated toast's spinner that the two read as the same idea.
 
-Three things are deliberate:
+20 frames a second is the ceiling worth paying for. The frames are a fixed set, so `SPINNER_ICONS` builds all twelve once at module load and the animation is an array index; the interval only runs while something is starting, so it is bounded by the 15s watchdog. Past this rate the eye reads the motion as continuous either way, while every extra frame is another render round trip to Raycast.
+
+Four things are deliberate:
 
 - **The frame counter lives in `PendingItem`, not the dashboard.** Ten re-renders a second have to stay inside one row. Hoisting the clock re-runs the whole list, which is the exact churn `sameServers` and the polling cadence were written to avoid (see [Raycast Quirks](Raycast-Quirks)).
 - **The color is a hardcoded hex.** Raycast gives a data-URI SVG no surrounding color context, so a `currentColor` icon renders as a black square. That is the same trap `isMonochromeSvg` exists to dodge for favicons.
 - **The color is neutral grey, not the tag's yellow.** The `Starting…` tag already carries the state; a second yellow element reads as a warning about something.
+- **The frames are precomputed, not built per tick.** That is what makes 20 frames a second affordable; re-encoding the SVG each tick would not be.
 
 An earlier version used `getProgressIcon` to count down the 15s watchdog. It was accurate and misleading: servers usually bind in 2 to 4 seconds, so the ring almost always vanished at 10 to 20% full, which reads as a cancelled job rather than a successful start. A spinner claims only that work is in progress, which is all we actually know.
 
