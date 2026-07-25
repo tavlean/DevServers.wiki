@@ -44,11 +44,25 @@ Kill stays high in the panel (above bulk-kill actions) rather than at the conven
 
 Open in Editor mirrors Open in Terminal but is hidden until the shared Editor App preference is set. Copy Network URL is also conditional: it only appears when the displayed port is bound beyond loopback and the machine has a LAN IP, so the copied URL should be reachable from another device.
 
-View Startup Log is available from server rows and failure toasts. The detail view follows the log every 2s while open, so it can serve as a live diagnostic surface instead of a static snapshot.
+View Startup Log is available from server rows, failed start rows, and failure toasts. The detail view follows the log every 2s while open, so it can serve as a live diagnostic surface instead of a static snapshot.
+
+### Synthetic rows
+
+The dashboard's list is not only the output of `fetchServers`. A start in flight gets its own row in a `Starting` section above the server sections until its port binds, and a start that times out leaves a red row behind (see [Spawn Flow](Spawn-Flow)). Conventions for anything similar:
+
+- **Namespace the id** (`starting:${cwd}`) so it can never collide with a server row's, which is a bare pid.
+- **Derive visibility from the real data** in render rather than storing a "resolved" flag, so a synthetic row and the real row it becomes can never both be missing in the same frame. Selection is controlled state here, and a frame with neither row throws the cursor onto a stranger.
+- **Keep it out of the `useCachedPromise` data.** The kill and restart handlers all run `optimisticUpdate` filters over that array typed as `DevServer[]`.
+- **Set `filtering={{ keepSectionOrder: true }}`** on any list with a section whose position carries meaning, or a search query will reorder it.
+- **Widen the `EmptyView` guard** to count synthetic rows too, or a cold-start spawn renders the empty state next to a live row.
+
+Row-level shortcuts may reuse chords from other row types (`⌘L`, `⌘T`) when the two rows never need both meanings at once.
 
 ### Toast copy
 
-A toast is one line, and the message is dimmed onto the end of the title, so a long title leaves a word or two of message visible. Write the **title** as the thing the user needs to know, keep it under roughly 30 characters, and treat the message as expendable detail. When a failure has a known fix, attach it as an action (`Copy Fix Command`) instead of writing the command into the text: actions can't be truncated. See [Spawn Flow](Spawn-Flow) for the failure-toast table.
+Prefer a **row** to a toast for anything the user has to act on. A toast's actions vanish when it does, and with the Raycast window closed it degrades to an HUD with no actions at all. Toasts are for progress and for confirmation that something worked.
+
+When a toast is the right surface: it is one line, and the message is dimmed onto the end of the title, so a long title leaves a word or two of message visible. Write the **title** as the thing the user needs to know, keep it under roughly 30 characters, and treat the message as expendable detail. When a failure has a known fix, attach it as an action (`Copy Fix Command`) instead of writing the command into the text: actions can't be truncated. See [Spawn Flow](Spawn-Flow) for the table of which failures land where.
 
 ## Preferences placement: extension-level vs per-command
 

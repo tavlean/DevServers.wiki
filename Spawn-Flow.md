@@ -27,10 +27,26 @@ idle → pending → confirming → spawning → done
 
 - **pending**: `launchContext.spawn` present, waiting for first `fetchServers` so confirms reflect current state
 - **confirming**: multi-folder confirm (if N>1 and `confirmMultiStart` pref is on), then batch restart confirm
-- **spawning**: toast shown, kill+spawn done, watching `servers` state for every expected cwd
-- **done**: terminal. Toast either flipped to Success (auto-hides after 2.5s) or escalated after the 15s timeout
+- **spawning**: toast shown, pending rows created, kill+spawn done, watching `servers` state for every expected cwd
+- **done**: terminal. Toast either flipped to Success (auto-hides after 2.5s) or hidden after the 15s timeout, which fails the pending rows instead
 
 Three small effects: flow (driven by `phase`), watch (driven by `servers`), timeout. There's no separate `setInterval` poll; the dashboard's existing polling drives matching, with cadence accelerated to 1s **only during `spawning`**. Earlier it also fast-polled `pending`/`confirming`, but `confirming` blocks on a `confirmAlert` that can sit open indefinitely, and 1s polling there produced a recurring "rendering a lot" warning (see [Raycast Quirks](Raycast-Quirks)). Nothing is spawning in those phases, so fast-polling them bought nothing.
+
+## Pending start rows
+
+Every target that spawns gets a synthetic row in a `Starting` section at the top of the dashboard, held in a `pendingStarts` map keyed by cwd (`src/index.tsx`). While starting, the row shows a `getProgressIcon` ring filling toward `SPAWN_TIMEOUT_MS` and a yellow `Starting…` tag. On the 15s timeout it turns red, takes the diagnosed cause as its subtitle, and carries the remedies as row actions.
+
+Three rules make it work:
+
+- **Visible rows are derived, never stored.** A pending entry renders only while its cwd is absent from `servers`, computed in render from the same array the server rows come from. That makes the handoff atomic: the synthetic row can only disappear in the render that lists the real one, so there is no frame with neither row for selection to fall through. A separate cleanup effect trims resolved entries out of state afterward, which is bookkeeping and cannot affect correctness.
+- **It is its own state slice**, not synthetic entries in the `useCachedPromise` data. Every kill and restart handler runs an `optimisticUpdate` filter over that array typed as `DevServer[]`, and a fake entry would flow through all of them.
+- **Ids are namespaced** `starting:${cwd}`, so they can never collide with server rows, whose ids are bare pids.
+
+The ring needs its own clock. `fetchStableServers` hands back the previous array reference when no server changed (see [Raycast Quirks](Raycast-Quirks)), so the poll alone would leave the ring frozen; a 1s `setInterval` runs while any entry is still starting and stops when none is. The `List` also sets `filtering={{ keepSectionOrder: true }}` so a search query cannot demote the Starting section below servers already running.
+
+Starting a project that currently shows a failed row rewrites that entry by cwd, resetting it to starting with a fresh `logStart` and `startedAt` rather than stacking a second row. A server that binds *after* being marked failed needs no special case: its cwd appears in `servers`, so the derived rule drops the failed row on the spot.
+
+Restarts deliberately get no pending rows. `restart()` runs its whole state machine inside one async function, and lifting it into shared state is a later job.
 
 ## Toast lives on the dashboard
 
@@ -38,29 +54,33 @@ A toast created right before `launchCommand` flashes for a fraction of a second 
 
 Mutations propagate while the dashboard is alive: `toast.title = "X is running"; toast.style = Toast.Style.Success` works as expected. The watch effect uses this to transition the toast on detection, then schedules `toast.hide()` after 2.5s.
 
-On the 15s bind timeout, the failure toast reads the spawn log before choosing wording. `diagnoseSpawnFailure` in `src/index.tsx` names two causes instead of falling back to the generic not-detected message:
+The start toast only ever says two things now: `Starting X…` while in flight, and `X is running` on success. **A start that fails says nothing on the toast**; the toast is hidden and the pending row carries the failure. A toast was the wrong surface for a remedy: its actions die with it, and with the Raycast window closed it degrades to an actionless HUD, which is where most starts are 15 seconds in.
+
+## Naming the failure
+
+On timeout, `diagnoseSpawnFailure` in `src/index.tsx` reads the spawn log and names two causes instead of falling back to the generic not-detected message:
 
 - **Port conflict** (`EADDRINUSE`): another process already owns the port.
 - **Portless proxy down**: a dev script wrapped in `portless run` needs the portless proxy already running, and a detached spawn has no TTY for its sudo prompt. See [Portless](Portless).
 
-Both read as "the extension broke" while the real cause and the fix sit outside the extension, which is what earns them a named message. The View Startup Log action targets the server that actually hit the named failure rather than just the first missing one, so the message and the log the user lands on tell the same story when several servers failed for different reasons. The scan stops at the first target it can diagnose, since one named cause is all the toast can show.
-
-### Budget: one line, and the title is all of it
-
-A toast renders the message dimmed after the title on the same line, so a long title elides the message to a word or two. Anything that matters therefore goes in the **title**:
-
-| | title | message | actions |
-| --- | --- | --- | --- |
-| portless proxy down | `Portless proxy isn't running` | project name | Copy Fix Command, View Startup Log |
-| port conflict | `Port already in use` | project name | View Startup Log |
-| undiagnosed (start) | `myapp hasn't started` | none | View Startup Log |
-| undiagnosed (restart) | `Restart timed out` | project name | View Startup Log |
-
-The project name is demoted to the message on purpose: it only answers "which one", which the user usually already knows, so it is the right thing to lose when the line runs out. A fix we can name becomes an **action** rather than prose, because a button can't be truncated and it saves retyping the command. Earlier wording put the whole explanation in the message (93 characters for the portless case) where none of it was readable.
+Both read as "the extension broke" while the real cause and the fix sit outside the extension, which is what earns them a named message. On the start path **every missing target is diagnosed**, since each has its own row to say its own piece. Restart still stops at the first target it can diagnose, because one named cause is all its toast can show.
 
 The log scan is scoped to the bytes written by the current spawn, so an error an earlier run hit and since resolved never matches. It seeks to that offset rather than reading the file and discarding the front: the log is opened append-only and never rotated, so it holds every run for that project until the OS clears `tmpdir`.
 
-Restart escalates the same way. See [Start vs Restart](#start-vs-restart-two-different-detection-strategies) below.
+### Where the words go
+
+| | surface | headline | supporting | actions |
+| --- | --- | --- | --- | --- |
+| portless proxy down (start) | failed row | project name | subtitle `Portless proxy isn't running` | View Startup Log, Copy Fix Command, Open in Terminal, Dismiss |
+| port conflict (start) | failed row | project name | subtitle `Port already in use` | View Startup Log, Open in Terminal, Dismiss |
+| undiagnosed (start) | failed row | project name | tag tooltip `Not detected after 15s` | View Startup Log, Open in Terminal, Dismiss |
+| portless proxy down (restart) | toast | `Portless proxy isn't running` | project name | Copy Fix Command, View Startup Log |
+| port conflict (restart) | toast | `Port already in use` | project name | View Startup Log |
+| undiagnosed (restart) | toast | `Restart timed out` | project name | View Startup Log |
+
+A row can lead with the project name because it has a subtitle and a tag underneath it, and because several rows can coexist. A toast cannot: it renders the message dimmed after the title on the same line, so a long title elides the message to a word or two, and anything that matters has to go in the **title**. That is why the restart rows of the table invert the start rows, demoting the project name to the message. It only answers "which one", so it is the right thing to lose when the line runs out. Either way a fix we can name is an **action** rather than prose, because a button can't be truncated and it saves retyping the command.
+
+See [Start vs Restart](#start-vs-restart-two-different-detection-strategies) below for why restart still lives on a toast.
 
 The startup-log detail view live-tails while open, refreshing every 2s. That keeps slow boots and crash loops visible without asking the user to refresh by hand.
 
@@ -81,7 +101,9 @@ Both start a server and watch for it, but they detect success differently becaus
 - **Start** (the spawn state machine above) watches for each expected **cwd to *appear*** in `servers`. Before the spawn, that cwd has no running server, so "it showed up" is the signal. Detection is woven into the dashboard's normal polling (accelerated to 1s).
 - **Restart** (`restart()` in `src/index.tsx`) can't watch for a cwd to appear, since the cwd is *already* running when you hit Restart. Instead it snapshots the **server count** for that cwd (excluding the old PID) as a baseline, kills + respawns, then polls on a staggered backoff (`[1000, 2000, 3000, 4000]`ms, ~10s total) until the count for that cwd rises above baseline. It runs its own toast and its own `revalidate` loop, separate from the spawn state machine.
 
-Detection differs; **failure naming does not**. A restart respawns through the same `startDevServer`, so it dies of the same causes. It takes the same pre-spawn `logStart` baseline, and on timeout runs the same `diagnoseSpawnFailure` and shows the same wording and the same View Startup Log action. Only the fallback line differs, because the restart budget is ~10s rather than 15s.
+Detection differs; **diagnosis does not**. A restart respawns through the same `startDevServer`, so it dies of the same causes. It takes the same pre-spawn `logStart` baseline and runs the same `diagnoseSpawnFailure` on timeout.
+
+**Reporting has now diverged.** Start reports on rows; restart still escalates its own toast. The reason is structural rather than a judgment about which surface is better: `restart()` runs its entire state machine inside one async function, with no cwd sitting in shared state for a row to render from. Giving restarts rows means lifting that machine out first, which is its own change.
 
 If you add another respawn entry point, pick the matching strategy: appears-by-cwd when starting from stopped, rises-above-baseline when replacing a live PID at the same cwd. Either way, capture `logStart` before spawning and route the timeout through `diagnoseSpawnFailure`, or that entry point will report a raw log path for a failure the other two can name.
 
@@ -94,5 +116,7 @@ If you add another respawn entry point, pick the matching strategy: appears-by-c
 
 ## Future scope
 
+- **Retry on a failed row.** Wants a re-entry path into the spawn flow, which is once-only behind the `spawnFlowFired` ref. Open in Terminal covers the need by hand until then.
+- **Rows for restarts**, once `restart()`'s state machine is lifted out of its async function.
 - When Raycast 2 ships, retest the `launchCommand` flash (see [Raycast Quirks](Raycast-Quirks)). If they fix it, no change here; we're already idiomatic.
 - The launcher could go `no-view` mode if Raycast ever exposes a way to render confirms or hand off without showing the calling command's UI at all.
