@@ -34,11 +34,11 @@ Three small effects: flow (driven by `phase`), watch (driven by `servers`), time
 
 ## Pending start rows
 
-Every target that spawns gets a synthetic row in a `Starting` section at the top of the dashboard, held in a `pendingStarts` map keyed by cwd (`src/index.tsx`). While starting, the row spins and carries a yellow `Starting…` tag. On the 15s timeout it turns red, takes the diagnosed cause as its subtitle, and carries the remedies as row actions. Selection moves onto the row at spawn and follows it through to the server row it becomes.
+Every start **and every restart** gets a synthetic row at the top of the dashboard, held in a `pendingStarts` map keyed by cwd (`src/index.tsx`). While in flight the row spins and carries a yellow `Starting…` or `Restarting…` tag; the section is titled for whichever it holds. On timeout it turns red, takes the diagnosed cause as its subtitle, and carries the remedies as row actions. Selection moves onto the row when it is created and follows it through to the server row it becomes.
 
 Three rules make it work:
 
-- **Visible rows are derived, never stored.** A pending entry renders only while its cwd is absent from `servers`, computed in render from the same array the server rows come from. That makes the handoff atomic: the synthetic row can only disappear in the render that lists the real one, so there is no frame with neither row for selection to fall through. A separate cleanup effect trims resolved entries out of state afterward, which is bookkeeping and cannot affect correctness.
+- **Visible rows are derived, never stored.** A pending entry renders only while `resolvingServer` finds nothing for it, computed in render from the same array the server rows come from. That makes the handoff atomic: the synthetic row can only disappear in the render that lists the real one, so there is no frame with neither row for selection to fall through. A separate cleanup effect trims resolved entries out of state afterward, which is bookkeeping and cannot affect correctness.
 - **It is its own state slice**, not synthetic entries in the `useCachedPromise` data. Every kill and restart handler runs an `optimisticUpdate` filter over that array typed as `DevServer[]`, and a fake entry would flow through all of them.
 - **Ids are namespaced** `starting:${cwd}` (`pendingRowId`), so they can never collide with server rows, whose ids are bare pids.
 
