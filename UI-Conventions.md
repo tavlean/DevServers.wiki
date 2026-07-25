@@ -30,6 +30,14 @@ Both slots stay filled with benign "open" actions so neither auto-fires anything
 
 `⌘D` is officially "Duplicate" in Raycast's keyboard conventions, so we don't use it for destructive operations.
 
+## Dashboard row order
+
+Newest first, within a section and across sections. A section sorts by its most recently started server, so starting one server promotes its whole project to the top.
+
+This replaced the raw `ps` output order, which is PID order. PID only loosely tracks start time and wraps around, so a server started an hour ago could sort above one started seconds ago. Recency is also what lets the `Starting` section read as one continuous place: a pending row at the top hands off to a server row immediately below it, rather than the new server landing wherever its PID falls.
+
+Ties break on PID, and that is load-bearing rather than cosmetic. `ps lstart` resolves only to the second, so a multi-target start produces identical timestamps; a comparator returning 0 there would leave those rows free to swap places on every poll.
+
 ## Dashboard panel order
 
 Restart sits above Kill. Reasons:
