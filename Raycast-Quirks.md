@@ -97,3 +97,14 @@ There's no canonical list of `Icon.*` values in the published API docs. Some int
 When stuck, grep `node_modules/@raycast/api/types/index.d.ts`.
 
 ▸ *Future scope*: if Raycast adds an icon gallery to the docs, this stops being a quirk.
+
+## Moving a preference between scopes resets it, and the old value shadows
+
+Preference values are stored per scope: an extension-level pref and a command-level pref with the same name are different storage slots. Two consequences when a manifest change moves a pref from a command to extension level (as `b1ffb46`, 2026-07-07, did to `autoOpenInBrowser`):
+
+1. **Every user's value silently resets to the default.** The new extension-level slot starts empty; there is no API to migrate the old value into it.
+2. **The orphaned command-scoped value keeps shadowing.** Inside the command that used to define the pref, `getPreferenceValues` still returns the old stored value for that name, overriding the extension-level slot. Other commands see the extension-level value. The same "one" preference then reads differently per command, which mimics much stranger bugs. This burned three sessions in the auto-open case ([Auto-Open Investigation](Auto-Open-Investigation)).
+
+Workarounds: rename the pref when changing its scope (clean break, everyone re-sets it knowingly), or keep the name and put a "re-enable it once" note in the changelog, accepting the shadow in the pref's former command. There is no way to have the value carry over.
+
+▸ *Future scope*: if Raycast ever migrates stored values on scope moves, or exposes a preferences write API, this entry is obsolete.

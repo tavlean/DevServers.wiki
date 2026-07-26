@@ -1,85 +1,46 @@
-# Auto-Open From The Menu Bar: Open Investigation
+# Auto-Open From The Menu Bar: Solved
 
-**Status: unsolved as of 2026-07-26.** Branch `pending-start-rows`. Everything below was established by direct testing on the reporter's machine during one long session. Read this before touching auto-open again; four plausible causes have already been ruled out by experiment, and re-testing them wastes the session.
+**Status: solved 2026-07-26.** Branch `pending-start-rows`. The code was never wrong; the preference really was off. What made it look like a code bug was a second, stale copy of the preference value keeping one path alive. Kept as a case study because the diagnosis method (and the Raycast behavior it uncovered) will be useful again; the durable lesson lives in [Raycast Quirks](Raycast-Quirks), "Moving a preference between scopes".
 
-## The symptom
+## The symptom, as reported
 
-With the extension preference **After Start → open its URL automatically** switched on:
+With **After Start → open its URL automatically** believed to be on:
 
 | How the server is started | Browser tab opens? |
 | --- | --- |
-| Dashboard `⌘N` → picker → recent | **Yes** |
-| Menu bar → Start section → project | **No** |
+| Dashboard `⌘N` → picker → recent | Yes |
+| Menu bar → Start section → project | No |
 
-Same projects, either way. Reproduced on Explan, Frisp and Caped, repeatedly. The menu bar start is otherwise completely healthy: the dashboard opens, the pending row appears, the server binds, the row resolves into a real server row. Only the tab is missing. Pressing `↵` on the resulting row opens the browser normally, so nothing is wrong with the URL or the browser.
+Four causes were ruled out by experiment across two sessions (menu bar wiring, `/usr/bin/open -g`, silent subprocess failure, the preference being passed wrongly through the launch context). All of that ruling-out was sound. The trap was the premise: the preference was not on.
 
-This has been reported before and "fixed" once already, in `b1ffb46` (2026-07-07), which was a real bug and a correct fix. It did not fix this.
+## The actual cause
 
-## Ruled out by experiment (do not re-test)
+`b1ffb46` (2026-07-07) moved `autoOpenInBrowser` from the Start command's preferences to extension level, keeping the name. Raycast stores preference values per scope, so the move created a fresh extension-level slot at its default, unchecked, and orphaned the old command-scoped value (checked) in storage. From that day there were two stored values:
 
-1. **The menu bar's wiring.** Traced end to end. `launchRecent` passed the preference correctly, and `b1ffb46` had already promoted `autoOpenInBrowser` to extension level so the menu bar could read it. No defect found by reading.
-2. **`/usr/bin/open -g` being broken or blocked.** Run directly from a shell, and again through `execFile` exactly as `openInBackground` calls it. Both returned cleanly and both put a real tab in the reporter's browser, confirmed visually. The subprocess works.
-3. **The subprocess failing silently.** A fallback to Raycast's `open()` was added for the case where `openInBackground` rejects. The symptom did not change, which means **the open is never attempted at all**. Control is not reaching the call.
-4. **The preference being passed wrongly through the launch context.** `autoOpen` was carried in `SpawnRequest` by every caller, making a second source of truth. It has been **removed entirely**; the dashboard now reads `prefs.autoOpenInBrowser` itself in `src/index.tsx`. The symptom did not change.
+- **Extension slot: false.** Read by the menu bar, and (after 2026-07-26) by the dashboard. This is the checkbox visible in settings.
+- **Orphaned Start-command slot: true.** No longer defined in the manifest, but still returned by `getPreferenceValues` inside the Start command, shadowing the extension slot there.
 
-Point 4 is the important one, and it sharpens the problem considerably. The dashboard now runs the *same code reading the same preference* on both paths. That leaves very little room.
+That split produced the exact symptom table. `⌘N` starts went through `start.tsx`, which read the shadowed `true` and passed it along in `SpawnRequest`; menu bar starts read the extension slot's `false`. When `cac5c66` (2026-07-26) removed `autoOpen` from `SpawnRequest` and had the dashboard read the preference itself, both paths converged on the extension slot; that silently broke the `⌘N` path too, but only the menu bar path was re-tested that night, so it read as "symptom unchanged".
 
-## What that implies
+## The proof
 
-The auto-open branch lives in the watch effect in `src/index.tsx`:
+Instrumentation (2026-07-26, since stripped) logged the watch effect's inputs and the Start command's own preference read, teed to a file. With the extension-level checkbox unchecked:
 
-```ts
-if (remaining.size > 0) return;      // <-- suspect
-...
-if (autoOpen) {                       // <-- suspect
-  for (const cwd of expecting.keys()) {
-    const s = servers.find((x) => x.cwd === cwd);   // <-- suspect
-    if (s) openAutomatically(s.url);
-  }
-}
-```
+- Both a menu bar start and a `⌘N` start reached the resolved branch with a correctly matched URL and `autoOpen: false`. No cwd mismatch, no skipped effect; the open was correctly not attempted.
+- In the same minute, `start.tsx` logged `autoOpen: true`. The orphaned command-scoped value still shadows the extension slot inside the Start command.
 
-Three candidates remain, in rough order of likelihood:
+Checking the checkbox made both paths open tabs. Cause A from the original candidate list, with the mechanism being scope-move shadowing rather than launch-type scoping.
 
-- **A. `getPreferenceValues` returns a different value depending on how the command was launched.** Would be surprising, and would mean `autoOpen` is false on the menu bar path only. Cheapest to test, so test it first.
-- **B. The effect returns early at `remaining.size > 0`, i.e. cwd string mismatch.** The menu bar's target cwd comes from the recents store (`recent.cwd`), while the Start command's comes from `findProjectRoot`, which returns `canonicalCwd(...)`. **These are not obviously the same string.** The menu bar itself compares recents to servers through `canonicalCwd()` (`src/menubar.tsx`, `runningCwds`), which is evidence that raw `recent.cwd` is not trusted to match.
-  - The argument against B is that a mismatch should also stop the pending row resolving, and the row does resolve. But `resolvingServer` and the watch effect are separate comparisons, and nobody has actually watched the toast on a menu bar start to see whether it reaches "is running". **Check the toast before dismissing B.**
-- **C. The effect never runs its body on this path at all**, e.g. the spawn state is already `done` by the time the servers array updates.
+## Consequences and residue
 
-## Instrumentation plan for the next session
-
-Add these temporarily, run `npm run dev`, start one project from the menu bar and one via `⌘N`, and diff the two transcripts. Remove before committing.
-
-In `src/index.tsx`, at the top of the watch effect:
-
-```ts
-console.log("[ao] effect", {
-  phase: spawnState.phase,
-  autoOpen,
-  expecting: spawnState.phase === "spawning" ? [...spawnState.expecting.keys()] : null,
-  serverCwds: servers.map((s) => s.cwd),
-});
-```
-
-Immediately before `if (autoOpen)`:
-
-```ts
-console.log("[ao] resolved", { autoOpen, willOpen: [...expecting.keys()].map((cwd) => servers.find((x) => x.cwd === cwd)?.url ?? "NO MATCH") });
-```
-
-And inside `openAutomatically`, log entry, success, and the caught error separately. **The current code swallows both failures**, which is what hid this for so long.
-
-What the transcripts tell you:
-
-- `autoOpen: false` on the menu bar path only → cause A. Look at how Raycast scopes preference values per command, and consider whether the old command-scoped `autoOpenInBrowser` value from before `b1ffb46` is still shadowing the extension-level one.
-- `"NO MATCH"`, or the first log firing repeatedly with a non-empty `expecting` → cause B. Compare the two cwd strings byte for byte; expect a trailing slash, a `/private` prefix, or a symlink difference. Fix by canonicalising the target cwd at the point the spawn request is built, not by loosening the comparison.
-- The first log never firing with `phase: "spawning"` → cause C.
+- **Store users were reset too.** Anyone who had the setting on before the 2026-07-09 release has it off now. Raycast has no API to migrate a stored preference value; the 2026-07-09 changelog carried a re-enable note, and the next release's changelog repeats it since `cac5c66` also ends the stale value's accidental reprieve on the `⌘N` path.
+- **`start.tsx` still reads the shadowed value** for its one-time discoverability hint. Harmless by construction: only users who once checked the old command-scoped box carry a stale `true`, and those users already know the preference exists, which is all the hint is for. Not worth code.
+- **Never move a preference between scopes without renaming it** (or without accepting the reset and shadowing). Recorded in [Raycast Quirks](Raycast-Quirks).
 
 ## Related code
 
-- `src/index.tsx`: `openAutomatically`, the watch effect, `autoOpen` read from prefs.
-- `src/servers.ts`: `openInBackground` (`/usr/bin/open -g`), `canonicalCwd`.
-- `src/menubar.tsx`: `launchRecent`, and the `canonicalCwd` comparisons around `runningCwds`.
-- `src/start.tsx`: `launchSpawn`, which still reads the preference for the one-time hint only.
+- `src/index.tsx`: `openAutomatically`, the watch effect, `autoOpen` read from prefs. The fallback from `openInBackground` to Raycast's `open()` added during the investigation stays; silent-failure swallowing is what hid the real state for weeks.
+- `src/start.tsx`: reads the (possibly shadowed) preference for the one-time hint only.
+- `src/menubar.tsx`: `launchRecent`, no longer carries any auto-open state.
 
 See also [Spawn Flow](Spawn-Flow) for why auto-open opens in the background at all.
