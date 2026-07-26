@@ -6,6 +6,12 @@ This page grows over time. Newest at the top.
 
 ---
 
+## 2026-07-26: `removeRecent` reintroduced, with the opposite rationale
+
+The 2026-05-28 entry below records deleting `removeRecent` so the `useLocalStorage` hook stayed the single writer. That reasoning inverted once the recents store gained out-of-band writers (the dashboard's `recordSeenBatch` poll and the picker's mount-time migration both write straight to LocalStorage): filtering the hook's in-memory value could now clobber entries those writers had just added, which is the exact bug the old design was avoiding in the other direction.
+
+The reintroduced `removeRecent(cwd)` reads fresh from storage, drops only the targeted entry, writes, and returns the resulting list so the picker can `setRecents` the same value and keep hook state and storage in agreement. Do not resurrect the old filter-the-hook-value pattern.
+
 ## 2026-05-28: `ChooseFolderForm` removed in favor of native picker
 
 The picker's "Choose Folder…" entry used to push a Raycast `Form` view containing a `Form.FilePicker` (configured for directories only). The user clicked through the form, clicked the FilePicker to open the OS folder dialog, picked, then clicked the Submit action. Two screens and three clicks for what is logically one operation.

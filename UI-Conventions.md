@@ -56,7 +56,7 @@ View Startup Log is available from server rows, failed start rows, and failure t
 
 ### Synthetic rows
 
-The dashboard's list is not only the output of `fetchServers`. A start in flight gets its own row in a `Starting` section above the server sections until its port binds, and a start that times out leaves a red row behind (see [Spawn Flow](Spawn-Flow)). Conventions for anything similar:
+The dashboard's list is not only the output of `fetchServers`. A start or restart in flight gets its own row inside its project's section until its port binds, and one that times out turns red in place (see [Spawn Flow](Spawn-Flow)). Conventions for anything similar:
 
 - **Namespace the id** (`starting:${cwd}`) so it can never collide with a server row's, which is a bare pid.
 - **Derive visibility from the real data** in render rather than storing a "resolved" flag, so a synthetic row and the real row it becomes can never both be missing in the same frame. Selection is controlled state here, and a frame with neither row throws the cursor onto a stranger.
@@ -74,6 +74,8 @@ When a toast is the right surface: it is one line, and the message is dimmed ont
 
 ## Preferences placement: extension-level vs per-command
 
-`terminalApp` and `editorApp` live in the **extension-level** `preferences` array in `package.json`, not under either command. Raycast merges extension-level preferences into every command's `getPreferenceValues`, so both **Dev Servers** and **Start Dev Server** read the shared values unchanged, but the user configures each app **once** instead of once per command. "Open in Terminal" and "Open in Editor" exist in both commands and should behave identically, so shared values are correct.
+`terminalApp`, `editorApp`, and `autoOpenInBrowser` live in the **extension-level** `preferences` array in `package.json`, not under any one command. Raycast merges extension-level preferences into every command's `getPreferenceValues`, so all three commands read the shared values unchanged, and the user configures each once. `autoOpenInBrowser` joined them on 2026-07-07 so the menu bar's Start section could honor it too.
 
-Everything else stays per-command because it's genuinely command-scoped: `refreshInterval` and the row-visibility toggles only mean something on the dashboard; `autoOpenInBrowser` and `confirmMultiStart` only mean something for Start. Rule: a preference goes extension-level **only** when more than one command reads it and they should always share the value.
+Everything else stays per-command because it's genuinely command-scoped: `refreshInterval` and the row-visibility toggles only mean something on the dashboard; `confirmMultiStart` only means something for Start. Rule: a preference goes extension-level **only** when more than one command reads it and they should always share the value.
+
+**Moving an existing preference between scopes resets every user's value and leaves the old value shadowing inside its former command.** Prefer renaming it when a scope change is unavoidable, and say so in the changelog either way. Full mechanics in [Raycast Quirks](Raycast-Quirks); the cost of learning this is written up in [Auto-Open Investigation](Auto-Open-Investigation).

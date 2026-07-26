@@ -122,18 +122,16 @@ The log scan is scoped to the bytes written by the current spawn, so an error an
 
 ### Where the words go
 
-| | surface | headline | supporting | actions |
-| --- | --- | --- | --- | --- |
-| portless proxy down (start) | failed row | project name | subtitle `Portless proxy isn't running` | View Startup Log, Copy Fix Command, Open in Terminal, Dismiss |
-| port conflict (start) | failed row | project name | subtitle `Port already in use` | View Startup Log, Open in Terminal, Dismiss |
-| undiagnosed (start) | failed row | project name | tag tooltip `Not detected after 15s` | View Startup Log, Open in Terminal, Dismiss |
-| portless proxy down (restart) | toast | `Portless proxy isn't running` | project name | Copy Fix Command, View Startup Log |
-| port conflict (restart) | toast | `Port already in use` | project name | View Startup Log |
-| undiagnosed (restart) | toast | `Restart timed out` | project name | View Startup Log |
+Every failure, start or restart, lands on the row. The section header carries the project name, so the row's title is spent on the cause:
 
-A row can lead with the project name because it has a subtitle and a tag underneath it, and because several rows can coexist. A toast cannot: it renders the message dimmed after the title on the same line, so a long title elides the message to a word or two, and anything that matters has to go in the **title**. That is why the restart rows of the table invert the start rows, demoting the project name to the message. It only answers "which one", so it is the right thing to lose when the line runs out. Either way a fix we can name is an **action** rather than prose, because a button can't be truncated and it saves retyping the command.
+| | row title | actions |
+| --- | --- | --- |
+| portless proxy down | `Portless proxy isn't running` | View Startup Log, Copy Fix Command, Open in Terminal, Dismiss |
+| port conflict | `Port already in use` | View Startup Log, Open in Terminal, Dismiss |
+| undiagnosed start | `Didn't start after 15s` | View Startup Log, Open in Terminal, Dismiss |
+| undiagnosed restart | `Didn't come back after 10s` | View Startup Log, Open in Terminal, Dismiss |
 
-See [Start vs Restart](#start-vs-restart-two-different-detection-strategies) below for why restart still lives on a toast.
+The cause is the title for the same reason it was the title back when this was a toast: it is the one part that always survives. A fix we can name is an **action** rather than prose, because a button can't be truncated and it saves retyping the command. When more than one row has failed, a `Dismiss All N Failed` action appears alongside Dismiss.
 
 The startup-log detail view live-tails while open, refreshing every 2s. That keeps slow boots and crash loops visible without asking the user to refresh by hand, and it is why **Copy Log**, not Refresh, is the ↵ action: the view has already made refreshing by hand pointless.
 
@@ -143,7 +141,7 @@ The body is the log and nothing else. It used to open with a heading repeating t
 
 ## Auto-open
 
-> **Open bug:** auto-open does not fire when a server is started from the menu bar, though it does from the dashboard. Four causes are already ruled out by experiment. See [Auto-Open Investigation](Auto-Open-Investigation) before touching this.
+> The "auto-open never fires from the menu bar" bug was solved 2026-07-26: the preference itself had been silently reset by a scope move, and a stale command-scoped copy kept the dashboard path alive. Nothing here was wrong. History and mechanism in [Auto-Open Investigation](Auto-Open-Investigation).
 
 **The dashboard reads `autoOpenInBrowser` itself.** It is an extension-level preference, so every command already sees the same value, and the dashboard is where the opening happens. `SpawnRequest` deliberately does **not** carry it.
 
