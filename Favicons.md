@@ -1,6 +1,8 @@
 # Favicons
 
-How each row gets the project's real icon. Detection lives in `src/index.tsx` (`detectFaviconUrl`, `fetchFaviconDataUri`, `fetchWithTimeout`); persistence lives in `src/recents.ts` (`updateRecentFavicon`). See [Recents](Recents) for the storage layer.
+How each row gets the project's real icon. Detection lives in `src/favicons.ts` (`detectFavicons`, `fetchFaviconDataUri`, `fetchWithTimeout`), a headless module the dashboard calls; persistence lives in `src/recents.ts` (`updateRecentFavicon`). See [Recents](Recents) for the storage layer.
+
+**Every fetch is pinned to the dev server's own origin.** Icon candidates come out of the server's page HTML, which is untrusted input, and the fetched bytes are inlined straight into the Raycast UI, so an icon URL must never become an arbitrary outbound GET. A cross-origin absolute href (a CDN icon, say) is not a candidate at all; the conventional-path probes cover such pages. And because `fetch` follows redirects transparently, the response URL is checked after the fact, so an on-origin URL served from anywhere else is discarded unread. Strictness note: `localhost` and `127.0.0.1` are different origins under this rule, deliberately.
 
 ## Detection order
 
