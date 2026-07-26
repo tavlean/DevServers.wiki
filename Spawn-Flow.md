@@ -19,7 +19,17 @@ Why the split, rather than one behavior: the question is who proposed the start.
 
 `forcePicker` therefore survives the frontmost-app gate rather than being made redundant by it, but its job is narrower than it looks: **it no longer decides whether we look at Finder, only whether looking is permission to act.** The gate handles staleness (a selection made an hour ago, with Finder long since in the background); the flag handles intent (Finder is genuinely right there, and the user still came here to choose). Neither covers the other's case.
 
-The row is a proposal, so it says exactly what it would do before it does it: `Start 3 Selected Folders` with the names beneath it, or `Start Explan` with its path when there is one. The multi-start confirm preference still applies on `↵`; seeing the names is not the same as the confirm the user asked for, and the dashboard's alert lists the same folders anyway.
+The row is a proposal, so it says exactly what it would do before it does it: `Start 3 Selected Folders` with the names beneath it, or `Start Explan` with its path when there is one.
+
+### The multi-start confirm belongs to the invisible path only
+
+`confirmMultiStart` now has exactly one live caller: the root-search Finder spawn. **Every row in the picker passes `confirmMulti: false`**, the Finder row included, and that is the rule rather than an exception list.
+
+The preference guards being surprised, not the act of starting several things. From root search a hotkey spawns a Finder selection having shown the user nothing, so the alert is the first sight of what is about to run and earns its keystroke. A picker row was already that sight: it named these exact folders, so the alert could only print the same list again. The row is also bound to the snapshot taken when the picker opened, not to whatever Finder holds at `↵`, so it cannot misstate what spawns.
+
+This is the reasoning [Menu Bar](Menu-Bar) already settled for `Kill All N Servers`, an item that ships without a confirm because it names its own blast radius. That argument was accepted for a destructive action; starting servers is reversible, so it holds here comfortably.
+
+The **already-running** confirm (`confirmRestartBatch`) is untouched and still fires on this path. Whether one of the selected folders is currently running is precisely the thing the picker row could not know, so that alert carries real information rather than a restatement.
 
 ## State machine
 
