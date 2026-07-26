@@ -10,12 +10,16 @@ Current shape: the launcher resolves a target list (~70ms) and hands off via `la
 
 ## Entering the Start command
 
-The `start` command branches on how it was launched:
+Both entry points probe Finder through `probeFinderSelection`, which resolves the selection to project roots only when Finder is the app behind the Raycast window. What differs is what a resolved selection earns:
 
-- **From Raycast root search** (no launchContext): it probes `getSelectedFinderItems()`. A Finder selection that resolves to a project root is spawned (its headline feature); otherwise it renders the picker (recents + Choose Folder).
-- **From the dashboard** (`⌘N` on a row, or the empty-state action): `openStartCommand` launches it with `launchContext { forcePicker: true }`, which **skips the Finder probe** and renders the picker directly.
+- **From Raycast root search** (no launchContext): a selection that resolves is **spawned**. This is the command's headline feature: pick folders, hit the hotkey, they start. Nothing resolvable means the picker (recents + Choose Folder), and a selection that resolved to nothing startable also says so on a toast, since the user did propose something.
+- **From the dashboard** (`⌘N` on a row, the empty-state action, or a menu bar item): `launchContext { forcePicker: true }` renders the picker, and the same probe's result is **offered** in it as a `Selected in Finder` section: one row naming the folders, started on `↵`. It never spawns on its own.
 
-Why `forcePicker` matters: `getSelectedFinderItems()` returns Finder's current selection regardless of which app is frontmost. Without the flag, pressing `⌘N` while some project happened to be selected in Finder would silently hand that project to the spawn flow, surfacing an "already running, restart?" alert for something the user never picked. From the dashboard the user is choosing what to start, so the picker is the only correct destination.
+Why the split, rather than one behavior: the question is who proposed the start. Reaching the command from Finder, acting on the selection *is* the request. Arriving from the dashboard, the user asked to choose, and a selection sitting behind the Raycast window is at best a suggestion. Silently spawning it there used to surface an "already running, restart?" alert for something the user never picked, which is what `forcePicker` was invented to prevent.
+
+`forcePicker` therefore survives the frontmost-app gate rather than being made redundant by it, but its job is narrower than it looks: **it no longer decides whether we look at Finder, only whether looking is permission to act.** The gate handles staleness (a selection made an hour ago, with Finder long since in the background); the flag handles intent (Finder is genuinely right there, and the user still came here to choose). Neither covers the other's case.
+
+The row is a proposal, so it says exactly what it would do before it does it: `Start 3 Selected Folders` with the names beneath it, or `Start Explan` with its path when there is one. The multi-start confirm preference still applies on `↵`; seeing the names is not the same as the confirm the user asked for, and the dashboard's alert lists the same folders anyway.
 
 ## State machine
 
