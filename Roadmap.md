@@ -2,7 +2,7 @@
 
 Rewritten 2026-07-02 as the single authoritative plan. It consolidates the previous roadmap (2026-06-05) with a new feature push: menu bar command, per-server CPU/memory, and Raycast AI tools. Changes from the previous version: the Shopify start/restart section shipped in the 2026-06-10 release and now lives in [Shopify Integration](Shopify-Integration); the one-line "menu-bar mode" idea grew into Phase 1; kill-undo and default-folder kept their scoped notes as Phases 4 and 6; per-project script override moved to "Later, deliberately".
 
-**Current phase: 2 (CPU and memory per server).** Update this line and the checkboxes as phases complete.
+**Current phase: 2 (CPU and memory per server).** Phase 1.5 shipped 2026-07-26; the next update starts here, with Retry-on-a-failed-row and Phase 4's undo as the two smaller items queued alongside it. Update this line and the checkboxes as phases complete.
 
 ## Vision
 
@@ -41,9 +41,11 @@ Each phase ships independently: code + README + CHANGELOG in one commit series, 
   - Interaction decisions: kills and restarts run directly in `onAction` against `servers.ts` (no window opens), then background-relaunch the menu bar command to refresh itself and call `updateCommandMetadata` for the root-search subtitle. Starts launch the dashboard with the existing `launchContext` spawn flow instead of spawning inline: the dashboard owns the spawn state machine, bind-polling, and failure toasts (see [Spawn Flow](Spawn-Flow)), and the user gets visible progress for an action whose outcome takes seconds.
   - Guard: `launchCommand` to a disabled command throws; wrap the dashboard→menubar refresh poke in try/catch so users who disable the menu bar item lose nothing.
   - Done when: menu shows live grouped servers with working kill/restart/open/copy; count stays fresh via interval + pokes; recents start from the menu; lint clean; README + CHANGELOG updated.
-- [ ] **Phase 1.5: Pending start rows** (specced 2026-07-25, next up)
-  - Spawn feedback moves from the toast into the list: each starting project gets a synthetic row (progress ring, `Starting…` tag) that hands off to the real row on bind, or persists as a red `Failed` row with the remedies (View Startup Log, Copy Fix Command, Open in Terminal, Dismiss) when the 15s watchdog fires. Failure toast for starts is removed; success toast stays. Restarts and a Retry action are explicit non-goals for this phase.
-  - Full executable spec with locked decisions, edge cases, and acceptance criteria: [Spec: Pending Start Rows](Spec-Pending-Start-Rows). Build on a branch; the 2026-07-25 toast release is in store review.
+- [x] **Phase 1.5: Pending start rows** (specced 2026-07-25, shipped on `pending-start-rows` 2026-07-26)
+  - Spawn feedback moved from the toast into the list: every start gets a spinning row that hands off to the real row on bind, or turns red in place with the remedies (View Startup Log, Copy Fix Command, Open in Terminal, Dismiss) when the 15s watchdog fires.
+  - Grew past its spec during testing, all deliberate: **restarts got rows too** (a non-goal in the spec, taken on once the machinery existed), rows live in their project's section rather than a separate `Starting` one, list order became newest-first, and the spinner replaced the progress ring because a ring that vanishes at 20% reads as a cancelled job. Reasoning in [Spawn Flow](Spawn-Flow) and [UI Conventions](UI-Conventions).
+  - Testing it also turned up four defects worth naming, all fixed on the branch: reparented `workerd` helpers posing as servers, those helpers surviving kills and piling up, orphaned helpers ignoring SIGTERM, and the auto-open bug that turned out to be a preference silently reset by a scope move ([Auto-Open Investigation](Auto-Open-Investigation), [Raycast Quirks](Raycast-Quirks)).
+  - Spec: [Spec: Pending Start Rows](Spec-Pending-Start-Rows).
 - [ ] **Phase 2: CPU and memory per server** (with F2)
   - Dashboard rows gain a stats accessory: `4.2% · 182 MB` as secondary text, switching to an orange tag past attention thresholds (exact numbers tunable in the spec; start around 150% CPU / 1.5 GB RSS). Tooltip breaks down the process tree. Toggleable row-accessory preference like the existing ones, default on.
   - Menu bar server submenus show the same numbers as subtitles for free once F2 is in the snapshot.
@@ -54,21 +56,26 @@ Each phase ships independently: code + README + CHANGELOG in one commit series, 
   - `ai.yaml`: instructions telling the AI to call `list-servers` first when a reference is ambiguous ("kill the storefront one"), plus evals with mocks for each tool (`npx ray evals` passing is part of done).
   - Start feedback: tools return text, so `start-server` reports "spawned, watching for the port" and a headless bind-wait (reusing the dashboard's timeout constants) upgrades the reply to the bound URL or a log-path failure within 15s.
   - Done when: "@dev-servers what's running?", "kill the vite server", and "start my shopify theme" work end-to-end in AI Chat; evals pass; store metadata (tool titles/descriptions) reads well.
-- [ ] **Phase 4: Kill toast with undo** (scoped 2026-06-05, unchanged)
-  - Toast confirming what was killed with an Undo primary action: single kill `"Killed <project>"`; project kill `"Killed <project> (<N> servers)"`; global `"Killed <N> servers across <M> projects"`. Undo restarts via `startDevServer(cwd)`.
-  - Hooks already in place: the kill handlers in `src/index.tsx` snapshot targets via `mutate`'s optimistic update; the snapshot flows into `primaryAction.onAction`. ~10s undo window is fine; if the user started a replacement in the same cwd meanwhile, spawn alongside rather than killing it (no magic); bulk undo doesn't re-confirm.
+- [ ] **Phase 4: Undo a kill (`⌘Z`)** (rescoped 2026-07-26; supersedes the 2026-06-05 "kill toast with undo")
+  - Killed the wrong server, `⌘Z` brings it back. The undo respawns through `startDevServer(cwd)`, so it is a fresh process rather than a true undo, which for a dev server is the same thing a restart gives you.
+  - **The undo lives on the dashboard, not on a toast.** The 2026-06-05 scope hung it off a toast's primary action, which this update's own experience argues against: a toast's actions die with the toast, and with the Raycast window closed it degrades to an actionless HUD (the exact reasoning that moved start failures onto rows, see [Spawn Flow](Spawn-Flow)). Right after a kill the user is looking at the dashboard, so that is where the affordance belongs.
+  - Shape: an **Undo Kill** action in the row action panel, bound to `⌘Z`, present only while an undo is available, titled with what it would bring back (`Undo Kill (Explan)`, `Undo Kill (3 servers)`). The panel makes it discoverable and the chord makes it fast, which a bare hidden shortcut would not. A brief toast on kill (`Killed Explan`) can carry the hint, but must not be the only way to reach it.
+  - Cheaper now than when it was first scoped: the pending-row machinery from Phase 1.5 means an undone kill comes back as a visible `Starting…` row in its project's section, with the failure path already handled.
+  - Settled already: if the user started a replacement in the same cwd meanwhile, spawn alongside rather than killing it (no magic); bulk undo does not re-confirm; the kill handlers in `src/index.tsx` already snapshot their targets through `mutate`'s optimistic update, which is the data an undo needs.
+  - **Verify before designing around it**: `⌘Z` is not on Raycast's documented reserved list (`⌘K`, `⌘W`, `⌘Esc` are) and `z` is a valid `Keyboard.KeyEquivalent`, but the docs do not promise the list is complete. Bind it in `ray dev` and confirm the action actually fires before building anything on top; fall back to `⌘⇧Z` if it is swallowed.
+  - **Open questions**: how long an undo stays available (a timer, or until the next kill supersedes it, or until the command unloads); whether the stack is one level (the last kill action, which may cover N servers) or deeper; and whether Kill All is undoable at all, or too big to hand to a single chord.
 - [ ] **Phase 5: Frecency in the Start picker**
   - Swap the picker's last-seen ordering for the shared F3 frecency sort (falling back to last-seen for never-started entries via `sortUnvisited`). Small; depends on Phase 1 landing F3.
 - [ ] **Phase 6: Default folder for "Choose Folder…"** (scoped 2026-06-05, unchanged)
   - `defaultStartFolder` directory preference on the start command; inject `default location (POSIX file "<path>")` into the existing `choose folder` AppleScript in `pickFolderNative`, escaping `\` and `"`. `statSync`-check first and omit on any doubt: a stale preference must never break the picker. Scope: changes the dialog's starting directory only; never auto-treats the folder as a project.
 
-## Next on `pending-start-rows`
+## Deferred from the `pending-start-rows` update
 
-The pending-start-rows branch (2026-07-26) shipped starting and restarting rows, newest-first ordering, helper suppression and reaping. These came out of testing it and are queued behind it. See [Spawn Flow](Spawn-Flow). (The menu bar auto-open bug that used to lead this list was solved 2026-07-26: the preference had been silently reset by a scope move, not broken by code. Diagnosis in [Auto-Open Investigation](Auto-Open-Investigation); lesson in [Raycast Quirks](Raycast-Quirks).)
+The branch closed 2026-07-26 with the user calling the update complete. Everything it set out to do shipped, plus the Finder-selection row and a quality pass over the whole extension. One item was deliberately left for the next update.
 
-- ~~**Finder selection from the dashboard.**~~ Shipped 2026-07-26 as designed: both entry points probe Finder, and the picker offers the selection as a `Selected in Finder` row instead of spawning it. `forcePicker` stayed, with its job narrowed to "looking is not permission to act". See [Spawn Flow](Spawn-Flow), "Entering the Start command".
 - **Retry on a failed row.** A failed row explains the problem and hands over the fix, then makes the user leave the dashboard to apply it. Deliberately deferred in the original spec because the spawn flow is once-per-mount behind the `spawnFlowFired` ref, but the watch and watchdog effects both key on `spawnState.phase`, so setting the phase back to `spawning` re-arms them. No dependency-array surgery needed.
   - **Open design question, settle before building**: what happens when a second retry starts while the first is still in flight. The phase machine holds one batch, so a naive second retry clobbers the first's `expecting` map. Options are to merge into the existing map (the newcomer then inherits the incumbent's deadline, which is wrong but harmless), to refuse while one is in flight, or to give each pending entry its own deadline, which is the clean answer and the largest change.
+  - Worth pairing with Phase 4's undo when it comes up: both are "the dashboard lets you correct what just happened without leaving it", and both re-enter the spawn flow from outside its once-only path.
 
 ## Later, deliberately
 
