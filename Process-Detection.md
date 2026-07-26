@@ -31,13 +31,14 @@ The dashboard's redundant-render guard compares PID, port, and branch. Branch is
 
 ## Helper rows
 
-A dev server's internal sockets must not become rows of their own. `suppressHelperRows` drops a listener on two signals, both of which require an **OS-assigned port** (at or above `EPHEMERAL_PORT_MIN`, 49152). That half never lies: nobody picks 51759 on purpose, so a process listening there is plumbing. A child on a *configured* port stays visible, which is what keeps `workerd` on 8787 under `wrangler dev`, or a Hydrogen storefront under `shopify app dev`, showing as the servers they are.
+A dev server's internal sockets must not become rows of their own. `suppressHelperRows` drops a listener on four signals, all of which require an **OS-assigned port** (at or above `EPHEMERAL_PORT_MIN`, 49152). That half never lies: nobody picks 51759 on purpose, so a process listening there is plumbing. A child on a *configured* port stays visible, which is what keeps `workerd` on 8787 under `wrangler dev`, or a Hydrogen storefront under `shopify app dev`, showing as the servers they are.
 
 Given an ephemeral port, any of these hides the row:
 
 1. **Descent.** The process is a descendant of another row's process, within `ANCESTOR_SCAN_DEPTH`. The plain "forked a helper with port 0" case.
 2. **Same project.** Some other row on a deliberate port has the same cwd.
 3. **Orphaned.** Its parent is init, so whatever launched it is dead.
+4. **Mid-start.** The caller says a start is in flight for this cwd.
 
 ### Why the second rule exists
 
@@ -49,7 +50,11 @@ They were not merely noisy. **Restart on a helper row killed `workerd` and start
 
 The second rule needs a living server to point at, and the nastiest case is the one where there isn't one. A project whose dev server died leaves its `workerd` behind holding an ephemeral port, and that lone orphan rendered as a project "running" one server on localhost:57018: reported as up when nothing of it was, with a Kill that did nothing, since orphaned `workerd` ignores SIGTERM. An ephemeral port plus a dead parent is not a dev server anyone started (added 2026-07-26).
 
-What survives all three rules is an ephemeral-port listener with a **living** parent that we are not showing: somebody's own tool, which we have no business hiding. A row is the honest answer there.
+### Why the fourth rule exists, and why the caller supplies it
+
+A project mid-start has a window where its helpers are listening and its dev server is not, and the first three rules all recognise plumbing by a real server they can find: there isn't one yet. The pending start row is the missing evidence, so `fetchServers` takes an optional `settlingCwds` set and refuses ephemeral-port rows for those cwds outright. The dashboard passes its starts in flight; the menu bar builds the set from the persisted pending store (`src/pendingStore.ts`), ignoring entries past their deadline so an unloaded dashboard cannot hide rows beyond its own window. Putting the rule in the fetch rather than in the dashboard's render is what makes the snapshot, the menu bar count, and the recents feed all agree; it used to live in the render alone, and the menu bar could show the phantom row the dashboard was hiding. A caller that knows nothing about starts passes nothing and gets the other three rules unchanged.
+
+What survives all four rules is an ephemeral-port listener with a **living** parent that we are not showing: somebody's own tool, which we have no business hiding. A row is the honest answer there.
 
 ### Helpers are reaped, because hiding them was not enough
 
@@ -57,7 +62,14 @@ Killing a dev server does not take its reparented helpers with it: they are nobo
 
 Suppression alone could not cover this, and the reason is worth keeping. **Rule 2 is only true while a real server is listening**, and a restart is precisely the moment that stops being true. So the entire accumulated pile surfaced in the gap between the old server dying and the new one binding, then vanished when the new one came up. Observed as sixteen rows flashing in and out on the fourth restart of one project.
 
-`reapProjectHelpers` in `src/servers.ts` closes it. It runs at the top of `startDevServer` (so every spawn path, including a restart's respawn, clears the project's leftovers first) and after every user kill: the dashboard's single, per-project, and Kill All flows, and the menu bar's Kill items. It **backs out entirely if any listener on a deliberate port still has that cwd**, so a project running two dev servers keeps the survivor's plumbing. SIGTERM, not SIGKILL: this is cleanup, not a port we are racing to reclaim.
+Two exports in `src/servers.ts` close it, sharing one implementation:
+
+- **`reapProjectHelpers(cwd)`** reaps right now or not at all. It runs at the top of `startDevServer`, so every spawn path, including a restart's respawn, clears the project's leftovers first; the project is expected to be down there, so any waiting would be dead latency on every start.
+- **`reapProjectHelpersWhenDown(cwds)`** is for the kill paths: the dashboard's single, per-project, and Kill All flows, and the menu bar's Kill items. The dashboard's kills are a bare SIGTERM that returns before the server releases its port, and a reap taken at that instant sees a live server and declines, which silently no-ops the cleanup. So this variant polls in 300ms rounds (~2s budget), one listener snapshot per round shared across every folder being killed, reaping each folder as it goes quiet.
+
+Both **back out entirely for a cwd while any listener on a deliberate port still has it**, so a project running two dev servers keeps the survivor's plumbing, and **only orphans die**: victims must be parented by init, the same judgment rule 3 makes about what to hide. Sharing a cwd is not enough. A standalone `vitest --ui` or a throwaway `http.createServer(0)` script, started from the project folder with its shell still alive, is somebody's own tool, and every helper the reap exists for is an orphan by definition, since unix reparents to init the instant a parent exits, including a parent killed milliseconds ago.
+
+The signal order is SIGTERM, a 300ms grace, then a signal-0 check and SIGKILL. The escalation is not optional politeness: orphaned `workerd` ignores SIGTERM outright (its shutdown path wants the supervisor that died to orphan it), verified on a live one that sat through SIGTERM and went down on SIGKILL. When there is nothing to signal, the grace wait is skipped, which is the common case since most projects have no helpers and every spawn reaps first.
 
 Reaping is hygiene layered on top of the kill the user asked for, so every failure inside it is swallowed. It must never turn a successful kill into a failed one.
 

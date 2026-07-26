@@ -1,6 +1,8 @@
 # Spec: Pending start rows in the dashboard
 
-Written 2026-07-25. Status: ready to implement. Decided in conversation on 2026-07-25 after a Raycast-API feasibility review; the API findings below were verified against developers.raycast.com and `@raycast/api@1.104.18` typedefs on that date.
+Written 2026-07-25. Status: **implemented and since extended**; this page is a historical artifact, kept for the API findings and the decision trail. The shipped behavior has outgrown it in three ways: restarts get rows too, resolution is a shared predicate (`resolvingServer`) rather than cwd-presence, and pending state persists across the command unloading, all of which the "non-goals" below deferred. [Spawn Flow](Spawn-Flow) is the authoritative description of what runs today.
+
+Decided in conversation on 2026-07-25 after a Raycast-API feasibility review; the API findings below were verified against developers.raycast.com and `@raycast/api@1.104.18` typedefs on that date.
 
 ## Objective
 

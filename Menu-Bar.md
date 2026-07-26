@@ -8,6 +8,8 @@ Menu bar commands are loaded on demand: Raycast runs the command when the user o
 
 Consequence: the menu paints from a `Cache` snapshot first (instant, possibly stale), then `fetchServers()` replaces it in the same open. The snapshot lives in `src/snapshot.ts` and is also written by the dashboard's poll loop, so an open dashboard keeps the menu's first paint fresh.
 
+The refresh reads the persisted pending store (`src/pendingStore.ts`) first and passes the mid-start cwds to `fetchServers` as its `settlingCwds`, ignoring entries past their deadline. That is how the count avoids including a starting project's ephemeral-port helpers, the same call the dashboard makes; see [Process Detection](Process-Detection), rule 4. The dashboard's snapshot is filtered at the source too, so the first paint agrees.
+
 ## Why the title count needs pokes
 
 The menu bar title (the running count) only changes when the command re-renders. Waiting for the 1m interval would leave a killed server in the count for up to a minute, so the dashboard pokes the command awake after kill / restart / spawn-detected with `launchCommand({ name: "menubar", type: LaunchType.Background })`.
@@ -18,7 +20,7 @@ The menu bar does NOT poke itself after its own kill/restart actions (PR review 
 
 ## Starts go through the dashboard
 
-Menu items run arbitrary `onAction` code, so kills and restarts call `killServer` / `restartServer` directly: instant, no window. Starts do not spawn inline. A start's outcome takes seconds and needs bind-watching, failure toasts, and log capture, all of which the dashboard's spawn state machine already owns (see [Spawn Flow](Spawn-Flow)). So a start item launches the dashboard with the same single-target `launchContext.spawn` payload the picker uses, and the user watches the usual Starting toast. Re-implementing a silent spawn path in the menu bar would fork that machinery for a worse experience.
+Menu items run arbitrary `onAction` code, so kills and restarts call `killServer` / `restartServer` directly: instant, no window. Kills also call `reapProjectHelpersWhenDown` afterwards, the same helper cleanup the dashboard's kills run (see [Process Detection](Process-Detection)). Starts do not spawn inline. A start's outcome takes seconds and needs bind-watching, a pending row, and log capture, all of which the dashboard's spawn state machine already owns (see [Spawn Flow](Spawn-Flow)). So a start item launches the dashboard with the same single-target `launchContext.spawn` payload the picker uses, and the user watches the server come up on its row. Re-implementing a silent spawn path in the menu bar would fork that machinery for a worse experience.
 
 ## Kill All without a confirm
 
@@ -41,6 +43,6 @@ The Start section sorts recents with `useFrecencySorting` (namespace `project-st
 - `updateCommandMetadata({ subtitle: "N running" })` keeps the root-search row informative for free on every run.
 - Menu bar commands are macOS-only, which is fine today and noted against the Windows port in the [Roadmap](Roadmap).
 
-## Known bug: auto-open
+## Auto-open works the same from every entry point
 
-Starting a project from the menu bar's Start section does not open the browser, even with the preference on. The identical start from the dashboard does. See [Auto-Open Investigation](Auto-Open-Investigation), which carries the reproduction, what has been ruled out, and the instrumentation plan.
+Menu-bar starts once never opened the browser while identical dashboard starts did. Root cause and fix (2026-07-26): the dashboard reads the extension-level `autoOpenInBrowser` preference itself, and no caller passes a copy through the launch context anymore. History in [Auto-Open Investigation](Auto-Open-Investigation), mechanism in [Spawn Flow](Spawn-Flow).

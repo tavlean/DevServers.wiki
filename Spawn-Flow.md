@@ -96,22 +96,27 @@ Starting a project that currently shows a failed row rewrites that entry by cwd,
 Three ways it goes, and they are worth stating plainly because users ask:
 
 1. **Dismiss** (`⌘⇧D`) deletes the entry.
-2. **The project starts.** The cwd appears in `servers`, the derived rule drops the failed row, and the real one takes its place.
-3. **The command unloads.** Pending state is in-memory `useState`, and Raycast unloads a view command from memory when the user goes back to root search, which discards it.
+2. **The project starts.** A real server for the cwd arrives, the derived rule drops the failed row, and the real one takes its place.
+3. **A day passes.** Rows more than 24h past their deadline are dropped on rehydrate, because everything a failed row offers comes out of the spawn log, which lives in tmpdir and is cleared on the OS's own schedule.
 
-The third is the one that surprises people, because **closing the Raycast window is not the same as popping to root**. Dismissing the window leaves the command loaded, so reopening the dashboard shows the same failed rows; going back to root search and re-entering gives a clean list. That is Raycast's documented [lifecycle](https://developers.raycast.com/information/lifecycle), not something this extension chooses.
+What is deliberately **not** on the list: the command unloading. Pending rows persist through `src/pendingStore.ts` (LocalStorage), and every row carries a `deadline`, the moment its watchdog would give up. The dashboard writes the map through on every change and rehydrates on mount, live entries winning on collision. An inherited row whose deadline ran out while nobody was watching is diagnosed right there in the merge, so a start that failed with the window closed is a red row the next time the dashboard opens. That was the motivating scenario for replacing the failure toast, and in-memory state alone never actually covered it: Raycast unloads a view command on pop-to-root ([lifecycle](https://developers.raycast.com/information/lifecycle)), taking the watchdog with it.
 
-Failed rows do not expire on a timer, on purpose. A failure that clears itself while the user is looking elsewhere is the exact weakness of the toast this feature replaced.
+A **deadline sweep** effect backs the live watchdog: it arms on the earliest outstanding deadline among starting rows and flips the overdue ones, so a mount that inherited rows it did not spawn still fails them on time. The sweep flips status and nothing else; toast, selection pinning and phase transitions stay with the live watchdog, because none of that belongs to a start the current mount did not make. Rehydration never moves the cursor either.
+
+Failed rows do not expire on a shorter timer, on purpose. A failure that clears itself while the user is looking elsewhere is the exact weakness of the toast this feature replaced.
 
 ### Restarts get rows too
 
 `restart()` puts a `Restarting…` row up **before** the kill, so the project never blinks out of the list, and pins selection to it. The row carries the cursor onto the replacement through the same render-time handoff a start uses, and a restart that times out turns red in place with the same diagnosis and remedies. Its failure toast is gone for the same reason the start one went.
 
-**Resolution had to generalise to allow this.** A restart's cwd is already in `servers`, so the "cwd is present" test that resolves a cold start would fire the instant the row appeared; and in a project running several servers from one folder, the survivors would resolve it too. Entries therefore carry `ignorePids` (everything holding that cwd at the moment the row was made, plus the pid being replaced), and `resolvingServer` is the single predicate that visibility, the cleanup effect and the selection handoff all call. They cannot drift apart. For a cold start `ignorePids` is empty, which reduces the test to the original rule.
+**Resolution is one predicate, asked everywhere.** `resolvingServer` defines "the server this row was waiting for has arrived", and it has two conditions:
+
+1. **A deliberate port** (below `EPHEMERAL_PORT_MIN`). An OS-assigned port is plumbing, the same judgment `suppressHelperRows` makes, and mid-start those rows are dropped from the fetch entirely (rule 4, see [Process Detection](Process-Detection)). Without this condition a `workerd` helper could retire the spinner in favour of a row the list was not even drawing, and the failure would never be diagnosed.
+2. **A pid the row was not already looking at**, per `ignorePids`: every pid holding the cwd at the moment the row was made, plus the pid a restart replaces. Without it the row could resolve against a surviving sibling in a two-server folder, or against the corpse of the server just killed, which lingers in `servers` until the next poll. Either one turns a start that never binds into a reported success. A genuinely cold start has nothing holding its cwd, so the list is empty there.
+
+Every consumer asks this predicate: row visibility, the cleanup effect, the selection handoff, the success watcher (which also picks the URL auto-open opens, so a sibling's tab is never the one opened), the 15s watchdog, and `restart()`'s poll loop. They cannot drift apart. The spawn machine's `expecting` map carries each row's own `ignorePids` so the watcher can keep asking after the cleanup effect drops a resolved row, which matters in a staggered batch.
 
 Grouping needed nothing. The replacement is the newest server for its cwd, so the newest-first order (see [UI Conventions](UI-Conventions)) already floats it to the top of its project and its project to the top of the list.
-
-While a row is in flight, the dashboard also refuses ephemeral-port rows for that cwd. `suppressHelperRows` identifies plumbing by a real server it can see, and mid-restart there isn't one; the pending row is the missing evidence. See [Process Detection](Process-Detection).
 
  `restart()` runs its whole state machine inside one async function, and lifting it into shared state is a later job.
 
@@ -130,7 +135,7 @@ On timeout, `diagnoseSpawnFailure` in `src/index.tsx` reads the spawn log and na
 - **Port conflict** (`EADDRINUSE`): another process already owns the port.
 - **Portless proxy down**: a dev script wrapped in `portless run` needs the portless proxy already running, and a detached spawn has no TTY for its sudo prompt. See [Portless](Portless).
 
-Both read as "the extension broke" while the real cause and the fix sit outside the extension, which is what earns them a named message. On the start path **every missing target is diagnosed**, since each has its own row to say its own piece. Restart still stops at the first target it can diagnose, because one named cause is all its toast can show.
+Both read as "the extension broke" while the real cause and the fix sit outside the extension, which is what earns them a named message. **Every missing target is diagnosed**, start or restart, since each has its own row to say its own piece.
 
 The log scan is scoped to the bytes written by the current spawn, so an error an earlier run hit and since resolved never matches. It seeks to that offset rather than reading the file and discarding the front: the log is opened append-only and never rotated, so it holds every run for that project until the OS clears `tmpdir`.
 
@@ -181,18 +186,15 @@ Note that auto-open fires the moment the port binds, which for wrangler-style st
 
 `joinNames` does Oxford-comma joining so the sentence reads naturally.
 
-## Start vs Restart: two different detection strategies
+## Start vs Restart: one detection, two drivers
 
-Both start a server and watch for it, but they detect success differently because they start from different states.
+Both detect the same way now: `resolvingServer` with the row's own `ignorePids` (see the resolution section above). What differs is only the driver. Start detection is woven into the dashboard's normal polling (accelerated to 1s while spawning), watched by the success watcher and failed by the 15s watchdog; `restart()` drives its own staggered `revalidate` loop (`[1000, 2000, 3000, 4000]`ms, ~10s total) inside one async function and asks the predicate each round.
 
-- **Start** (the spawn state machine above) watches for each expected **cwd to *appear*** in `servers`. Before the spawn, that cwd has no running server, so "it showed up" is the signal. Detection is woven into the dashboard's normal polling (accelerated to 1s).
-- **Restart** (`restart()` in `src/index.tsx`) can't watch for a cwd to appear, since the cwd is *already* running when you hit Restart. Instead it snapshots the **server count** for that cwd (excluding the old PID) as a baseline, kills + respawns, then polls on a staggered backoff (`[1000, 2000, 3000, 4000]`ms, ~10s total) until the count for that cwd rises above baseline. It runs its own toast and its own `revalidate` loop, separate from the spawn state machine.
+An earlier version had restart count servers for the cwd against a pre-kill baseline instead. The count and the row's predicate disagreed in reachable states: a kill-resistant old listener pushed the count over baseline while the row spun forever under a "Restarted" toast, and a sibling exiting mid-window kept the count at baseline while the row had already resolved, so a successful restart reported nothing at all. One predicate for both is the fix, not better counting.
 
-Detection differs; **diagnosis does not**. A restart respawns through the same `startDevServer`, so it dies of the same causes. It takes the same pre-spawn `logStart` baseline and runs the same `diagnoseSpawnFailure` on timeout.
+**Diagnosis and reporting are shared too.** A restart respawns through the same `startDevServer`, takes the same pre-spawn `logStart` baseline, runs the same `diagnoseSpawnFailure` on timeout, and lands the failure on the same row.
 
-**Reporting has now diverged.** Start reports on rows; restart still escalates its own toast. The reason is structural rather than a judgment about which surface is better: `restart()` runs its entire state machine inside one async function, with no cwd sitting in shared state for a row to render from. Giving restarts rows means lifting that machine out first, which is its own change.
-
-If you add another respawn entry point, pick the matching strategy: appears-by-cwd when starting from stopped, rises-above-baseline when replacing a live PID at the same cwd. Either way, capture `logStart` before spawning and route the timeout through `diagnoseSpawnFailure`, or that entry point will report a raw log path for a failure the other two can name.
+If you add another respawn entry point: create a pending row with the pids currently holding the cwd as `ignorePids`, watch `resolvingServer`, capture `logStart` before spawning, and route the timeout through `diagnoseSpawnFailure`. Anything else will re-open a gap this page has already documented closing twice.
 
 ## Earlier attempts
 
@@ -204,6 +206,15 @@ If you add another respawn entry point, pick the matching strategy: appears-by-c
 ## Future scope
 
 - **Retry on a failed row.** Wants a re-entry path into the spawn flow, which is once-only behind the `spawnFlowFired` ref. Open in Terminal covers the need by hand until then.
-- **Rows for restarts**, once `restart()`'s state machine is lifted out of its async function.
 - When Raycast 2 ships, retest the `launchCommand` flash (see [Raycast Quirks](Raycast-Quirks)). If they fix it, no change here; we're already idiomatic.
 - The launcher could go `no-view` mode if Raycast ever exposes a way to render confirms or hand off without showing the calling command's UI at all.
+
+## Known gaps, deferred deliberately (2026-07-26 review)
+
+Surfaced by the post-release code review; judged real but not worth their churn yet. If one starts biting, this is the context.
+
+- **Pending rows key sections by cwd, not git common-dir.** A cold start's row falls back to the raw cwd for `projectKey`, while the server it becomes keys on the shared git dir. With a sibling worktree or another monorepo package already running, the pending row sits in a section of its own and hops into the repo's section on handoff, and its header is `basename(cwd)` rather than the detected project name. Cosmetic; resolution and selection are unaffected. Fix shape: compute the git common-dir for the spawn target at row creation, or match a running server by prospective `projectKey` instead of exact cwd.
+- **Dismissing a failed row does not re-point selection.** `selectedItemId` keeps naming the deleted row, and Raycast picks a replacement itself, so the cursor can teleport to the top instead of a neighbour. Depends on undocumented controlled-selection behavior; verify on a device before designing around it.
+- **The Start picker's running-check calls `fetchServers` bare.** It gets no mid-start `settlingCwds`, so a project whose helpers are up but whose server has not bound can briefly count as running and be hidden from recents. Arguably correct (it is starting); if it should agree with the other surfaces, give it the same `readPendingStarts` prelude the menu bar's refresh uses.
+- **The spawn launch context is built by hand at two sites** (`launchSpawn` in `src/start.tsx`, `launchRecent` in `src/menubar.tsx`) against an unexported `SpawnRequest` type, so a field change is a silent drift rather than a compile error; the menu bar also hardcodes `showAutoOpenHint: false` where the picker computes it. This exact shape produced the stale-`autoOpen` bug. Fix shape: export the type from a shared module, or lift `launchSpawn` into one and have both surfaces call it.
+- **`PendingItem` duplicates `ServerItem`'s project-action section** chord for chord, and renders two near-identical `List.Item` trees for its two states. Any chord change now has to be made twice. Fix shape: one shared `ProjectActions` component, one `List.Item` with derived props.
