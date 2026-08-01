@@ -11,6 +11,12 @@ Cross-command navigation tears down the current view stack before mounting the n
 
 ▸ *Future scope*: retest after Raycast 2 stabilizes. They're rewriting the navigation layer; this paper cut often gets cleaned up alongside such work.
 
+## The SVG renderer drops `line`, `polyline`, and `polygon` elements
+
+Raycast renders SVG assets without drawing `<line>`, `<polyline>`, or `<polygon>` elements at all; only `<path>` and `<rect>` (and fills generally) survive. Found 2026-08-01 by correlating which menu icons rendered against their element inventory: Copy Port (four lines) and Terminal (line + polyline) showed no icon whatsoever, the trash rendered without its lid (a line), which is what read as "a jar with a cork" through two icon swaps, and the restart arrows lost their polygon arrowheads and became a bare broken ring. The Nucleo app rendered the identical files correctly, which is what localized the gap to Raycast rather than the icon geometry.
+
+Fix: every bundled glyph is authored with `<path>` elements only; lines become `M x1,y1 L x2,y2`, polylines chain `L` commands, polygons add `Z`. The conversion is attribute-preserving and mechanical, so future Nucleo exports need the same pass before shipping. Test a new asset by looking at it in the actual menu bar, not in an SVG viewer.
+
 ## SVG assets rasterize at their intrinsic size
 
 An SVG asset with only a `viewBox` (no `width`/`height`) is rasterized at the viewBox's pixel size and then scaled to whatever the surface needs. Our 20×20 glyphs were being blown up to the menu bar's ~32px retina size, which fattened every stroke and closed the small gaps that give an icon its read: the stroked trash looked like "a container with a cork", the restart arrows merged into a plain broken ring, and the Nucleo app (rendering the same SVGs properly) showed none of it (found 2026-08-01, user screenshots side by side).
