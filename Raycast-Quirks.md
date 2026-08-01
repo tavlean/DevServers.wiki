@@ -17,11 +17,13 @@ Raycast renders SVG assets without drawing `<line>`, `<polyline>`, or `<polygon>
 
 Fix: every bundled glyph is authored with `<path>` elements only; lines become `M x1,y1 L x2,y2`, polylines chain `L` commands, polygons add `Z`. The conversion is attribute-preserving and mechanical, so future Nucleo exports need the same pass before shipping. Test a new asset by looking at it in the actual menu bar, not in an SVG viewer.
 
-## SVG assets rasterize at their intrinsic size
+## Don't get clever with SVG asset markup — and beware the raster cache
 
-An SVG asset with only a `viewBox` (no `width`/`height`) is rasterized at the viewBox's pixel size and then scaled to whatever the surface needs. Our 20×20 glyphs were being blown up to the menu bar's ~32px retina size, which fattened every stroke and closed the small gaps that give an icon its read: the stroked trash looked like "a container with a cork", the restart arrows merged into a plain broken ring, and the Nucleo app (rendering the same SVGs properly) showed none of it (found 2026-08-01, user screenshots side by side).
+Two hard-won rules from 2026-08-01, the day the icons vanished:
 
-Fix: every bundled glyph now declares `width="320" height="320" viewBox="0 0 320 320"` and wraps its original 20-grid geometry in `<g transform="scale(16)">`, so Raycast rasterizes at 320px and downscales cleanly. Corroboration from the store: Arc ships its menu bar SVG at an intrinsic 1000×1000, and Linear ships filled 16px shapes with explicit `width`/`height` (solid fills hide the problem strokes expose). Anything added to `assets/` later should follow the same pattern; the geometry itself can stay on the 20 grid inside the scale wrapper.
+1. **Raycast (Beta 0.71) fails to render SVGs restructured as `width="320" height="320" viewBox="0 0 320 320"` with the 20-grid geometry inside `<g transform="scale(16)">`.** The attempt was a sharpness fix (rasterize big, downscale clean, like Arc's 1000×1000 menu bar SVG). After a full app restart the reworked files rendered as nothing at all, and every SVG in the app disappeared with them — data-URI favicons included — so one bad batch appears to poison the shared rasterizer, not just its own files. The likeliest culprit is the `transform` attribute, but it was not isolated; the whole shape was rolled back rather than burning more restarts on bisection. Assets stay in the exact hand-authored form that has always rendered: `viewBox="0 0 20 20"`, no `width`/`height`, no `transform`, explicit closing tags (`></path>`, never `/>`).
+
+2. **Raycast caches rasterized assets and neither a rebuild nor a command refresh invalidates them; only a full app restart does.** The bad files above looked merely "unchanged" for hours because the menu was serving rasters of the previous generation. When testing icon changes, quit and relaunch Raycast before believing what the menu shows — in either direction.
 
 ## Menu close unloads a menu bar command mid-`onAction`
 
