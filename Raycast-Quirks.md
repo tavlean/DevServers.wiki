@@ -11,6 +11,12 @@ Cross-command navigation tears down the current view stack before mounting the n
 
 ▸ *Future scope*: retest after Raycast 2 stabilizes. They're rewriting the navigation layer; this paper cut often gets cleaned up alongside such work.
 
+## SVG assets rasterize at their intrinsic size
+
+An SVG asset with only a `viewBox` (no `width`/`height`) is rasterized at the viewBox's pixel size and then scaled to whatever the surface needs. Our 20×20 glyphs were being blown up to the menu bar's ~32px retina size, which fattened every stroke and closed the small gaps that give an icon its read: the stroked trash looked like "a container with a cork", the restart arrows merged into a plain broken ring, and the Nucleo app (rendering the same SVGs properly) showed none of it (found 2026-08-01, user screenshots side by side).
+
+Fix: every bundled glyph now declares `width="320" height="320" viewBox="0 0 320 320"` and wraps its original 20-grid geometry in `<g transform="scale(16)">`, so Raycast rasterizes at 320px and downscales cleanly. Corroboration from the store: Arc ships its menu bar SVG at an intrinsic 1000×1000, and Linear ships filled 16px shapes with explicit `width`/`height` (solid fills hide the problem strokes expose). Anything added to `assets/` later should follow the same pattern; the geometry itself can stay on the 20 grid inside the scale wrapper.
+
 ## Menu close unloads a menu bar command mid-`onAction`
 
 Clicking a `MenuBarExtra.Item` closes the menu, and closing the menu unloads the command (documented under Lifecycle on the menu-bar commands page). Async work inside `onAction` races that teardown: only the first synchronous step is guaranteed to run. Our menu bar Restart sent its SIGKILL synchronously (so the server died every time) and lost the respawn, which sat behind an exit-wait, a helper reap, and the spawn itself (found 2026-08-01, bit portless and plain projects identically).
