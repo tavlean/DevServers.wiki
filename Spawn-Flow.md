@@ -40,8 +40,8 @@ idle → pending → confirming → spawning → done
 ```
 
 - **pending**: `launchContext.spawn` present, waiting for first `fetchServers` so confirms reflect current state
-- **confirming**: multi-folder confirm (if N>1 and `confirmMultiStart` pref is on), then batch restart confirm
-- **spawning**: toast shown, pending rows created, kill+spawn done, watching `servers` state for every expected cwd
+- **confirming**: multi-folder confirm (if N>1 and `confirmMultiStart` pref is on), then batch restart confirm. The restart confirm is skipped when the request carries `confirmRestarts: false`, which only the menu bar's per-server Restart sends: that click already is the answer, and the flow is its delegate (see [Menu Bar](Menu-Bar)).
+- **spawning**: for targets that are already running, the pending row goes up as `kind: "restart"` ("Restarting\u2026") *before* the kill, and the doomed server leaves the list through the same optimistic update the kill rides in on, so the row replaces the old one in place instead of stacking above it, exactly like the dashboard's own restart action. Then the toast ("Restarting" when every target is a replacement, "Starting" otherwise), kills, spawns, and rows for the cold targets, watching `servers` state for every expected cwd. Replacement baselines (`logStart`, `ignorePids`) are captured pre-kill, since the optimistic update removes the old server before the spawn step could read it.
 - **done**: terminal. Toast either flipped to Success (auto-hides after 2.5s) or hidden after the 15s timeout, which fails the pending rows instead
 
 Three small effects: flow (driven by `phase`), watch (driven by `servers`), timeout. There's no separate `setInterval` poll; the dashboard's existing polling drives matching, with cadence accelerated to 1s **only during `spawning`**. Earlier it also fast-polled `pending`/`confirming`, but `confirming` blocks on a `confirmAlert` that can sit open indefinitely, and 1s polling there produced a recurring "rendering a lot" warning (see [Raycast Quirks](Raycast-Quirks)). Nothing is spawning in those phases, so fast-polling them bought nothing.
