@@ -10,6 +10,8 @@ Consequence: the menu paints from a `Cache` snapshot first (instant, possibly st
 
 The refresh reads the persisted pending store (`src/pendingStore.ts`) first and passes the mid-start cwds to `fetchServers` as its `settlingCwds`, ignoring entries past their deadline. That is how the count avoids including a starting project's ephemeral-port helpers, the same call the dashboard makes; see [Process Detection](Process-Detection), rule 4. The dashboard's snapshot is filtered at the source too, so the first paint agrees.
 
+Unloading also happens the moment the menu closes, and clicking an item is what closes it, so an `onAction` only reliably runs work it can finish synchronously. Every action whose work outlives the click (kill, restart, recents starts) runs through `stayLoadedWhile`, which holds a busy counter into `isLoading` until the work settles; `isLoading: true` is the one signal that stops the unload. Found the hard way (2026-08-01): Restart killed the server (the synchronous SIGKILL landed) but never respawned it (the spawn sat behind async waits that the teardown cut off). Full write-up in [Raycast Quirks](Raycast-Quirks).
+
 ## Why the title count needs pokes
 
 The menu bar title (the running count) only changes when the command re-renders. Waiting for the 1m interval would leave a killed server in the count for up to a minute, so the dashboard pokes the command awake after kill / restart / spawn-detected with `launchCommand({ name: "menubar", type: LaunchType.Background })`.
@@ -31,6 +33,14 @@ Per-project "Kill All N Servers" diverges from the dashboard rule that bulk kill
 - recovery is cheap by design: the killed project immediately surfaces in the frecency-ranked Start section.
 
 The kill loop uses `Promise.allSettled`: menu data is a snapshot, so a server can die between menu open and click, and one stale pid must not stop the rest.
+
+## Branch tags only when they disambiguate
+
+Since 2026-08-01, a running row shows its branch only when the project's rows span more than one branch: that is worktrees running side by side, and every row of the project then carries its branch, `main` included, because `main` is doing real disambiguation work there. A project whose servers all sit on one branch shows none; the tag was repeating "· main" on every single-worktree row. The Start section follows the same rule keyed on names: branch as subtitle only when two visible entries share a project name (they are worktrees of the same project, and the branch is what tells them apart). Ambiguity is judged against the six rows actually rendered, not the full recents list. The dashboard's `showBranch` preference is deliberately untouched; that surface is a separate discussion with the user.
+
+## Fallback icon color is the project's, not the framework's
+
+When a row has no renderable favicon, the tinted glyph takes the dominant color of the project's cached SVG favicon (`svgFaviconTint`, see [Favicons](Favicons)) before falling back to the framework badge color. The badge tint painted every SvelteKit project the same orange, which defeats the point of color in a scan: color should be identity per project, not per framework. The framework tint survives only for projects with no cached favicon at all.
 
 ## Frecency namespace
 

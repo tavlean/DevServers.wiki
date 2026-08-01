@@ -11,6 +11,14 @@ Cross-command navigation tears down the current view stack before mounting the n
 
 ▸ *Future scope*: retest after Raycast 2 stabilizes. They're rewriting the navigation layer; this paper cut often gets cleaned up alongside such work.
 
+## Menu close unloads a menu bar command mid-`onAction`
+
+Clicking a `MenuBarExtra.Item` closes the menu, and closing the menu unloads the command (documented under Lifecycle on the menu-bar commands page). Async work inside `onAction` races that teardown: only the first synchronous step is guaranteed to run. Our menu bar Restart sent its SIGKILL synchronously (so the server died every time) and lost the respawn, which sat behind an exit-wait, a helper reap, and the spawn itself (found 2026-08-01, bit portless and plain projects identically).
+
+Workaround: `isLoading` is the one documented signal that blocks unloading ("Indicates to Raycast that it should not unload the command, as it is still executing"). `stayLoadedWhile` in `src/menubar.tsx` wraps every action whose work outlives the click, holding a busy counter into `isLoading` until the promise settles. A counter rather than a boolean, because the initial refresh and a click can overlap and the first to finish must not drop the flag.
+
+▸ *Future scope*: if `onAction` ever awaits a returned promise, the wrapper can go.
+
 ## `EmptyView` is hidden while `isLoading=true`
 
 Documented but easy to miss. Whenever `useCachedPromise` flips `isLoading=true` for a background revalidation, Raycast hides our custom `EmptyView` and falls back to its default "no results" placeholder. With aggressive polling this flickers visibly.

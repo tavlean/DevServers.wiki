@@ -40,9 +40,17 @@ The dashboard is the only writer of the persisted copy: whenever it resolves a f
 
 ## Persisted-favicon size cap
 
-`updateRecentFavicon` skips any data URI larger than `MAX_FAVICON_BYTES` (24 KB). A multi-resolution `.ico` can run 50–100 KB; cached across 30 recents that's a few MB of `LocalStorage` for purely cosmetic icons. Oversized projects fall back to the framework-tinted folder **in the picker only**; the live dashboard always renders the real favicon regardless of size, since it isn't reading from the capped store.
+`updateRecentFavicon` skips any data URI larger than `MAX_FAVICON_BYTES` (48 KB, sized to admit a typical 180×180 apple-touch-icon PNG). A multi-resolution `.ico` can run 50–100 KB; cached across 30 recents that's a few MB of `LocalStorage` for purely cosmetic icons. Oversized projects fall back to the framework-tinted folder **in the picker only**; the live dashboard always renders the real favicon regardless of size, since it isn't reading from the capped store.
 
 `updateRecentFavicon` also short-circuits when the stored value is unchanged, so it's cheap to call on every dashboard render.
+
+## Dominant-color tint for surfaces that can't render the SVG
+
+`svgFaviconTint(dataUri)` (added 2026-08-01) extracts a single brand color from a cached SVG favicon, for the menu bar's fallback glyphs: exactly the projects whose favicon is SVG-only are the ones the menu bar cannot show as an image, so the SVG's color stands in for it. See the menu bar's [fallback-tint decision](Menu-Bar).
+
+The extraction is textual, not rendered: it counts the colors painted by `fill`/`stroke`/`stop-color` (hex and `rgb()` forms) and returns the most frequent chromatic one, ties to the more saturated, as `#rrggbb`. Grays and near-black/white are excluded; they are usually detail strokes, and they would vanish against one menu theme or the other. A genuinely monochrome logo yields `undefined` and the caller keeps its framework-tint fallback. Named colors and `hsl()` are deliberately unsupported (rare in favicons, not worth the parser).
+
+It runs in the menu bar at render time from the already-cached `favicon` field, memoized per recents change: no schema change, no extra persistence, and the dashboard is not involved.
 
 ## Future scope
 
