@@ -16,7 +16,7 @@ Unloading also happens shortly after the menu closes, and clicking an item is wh
 
 The menu bar title (the running count) only changes when the command re-renders. Waiting for the 1m interval would leave a killed server in the count for up to a minute, so the dashboard pokes the command awake after kill / restart / spawn-detected with `launchCommand({ name: "menubar", type: LaunchType.Background })`.
 
-The menu bar does NOT poke itself after its own kill/restart actions (PR review finding, 2026-07-02): the handler's `refresh()` already re-renders the still-loaded command with the fresh count, and Raycast drops overlapping background launches of the same command, so a self-poke is a likely no-op that can only add a redundant process scan.
+The menu bar does NOT poke itself after its own kill actions (PR review finding, 2026-07-02): the handler's `refresh()` already re-renders the still-loaded command with the fresh count, and Raycast drops overlapping background launches of the same command, so a self-poke is a likely no-op that can only add a redundant process scan. (Restarts no longer refresh from here at all: they delegate to the dashboard, whose spawn flow pokes the menu bar when the replacement lands.)
 
 `pokeMenuBar()` wraps the call in try/catch because `launchCommand` throws when the user has disabled the menu bar command, and a disabled menu bar must never break a dashboard kill.
 
