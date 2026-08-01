@@ -27,11 +27,11 @@ Two hard-won rules from 2026-08-01, the day the icons vanished:
 
 ## Menu close unloads a menu bar command mid-`onAction`
 
-Clicking a `MenuBarExtra.Item` closes the menu, and closing the menu unloads the command (documented under Lifecycle on the menu-bar commands page). Async work inside `onAction` races that teardown: only the first synchronous step is guaranteed to run. Our menu bar Restart sent its SIGKILL synchronously (so the server died every time) and lost the respawn, which sat behind an exit-wait, a helper reap, and the spawn itself (found 2026-08-01, bit portless and plain projects identically).
+Clicking a `MenuBarExtra.Item` closes the menu, and closing the menu unloads the command (documented under Lifecycle on the menu-bar commands page). Async work inside `onAction` races that teardown, and the observed timing budget is well under a second: a `launchCommand`-sized chain survives the click (the Start items always worked), a second-long chain does not. Our menu bar Restart sent its SIGKILL synchronously (so the server died every time) and lost the respawn, which sat behind an exit-wait, a helper reap, and the spawn itself (found 2026-08-01, bit portless and plain projects identically).
 
-Workaround: `isLoading` is the one documented signal that blocks unloading ("Indicates to Raycast that it should not unload the command, as it is still executing"). `stayLoadedWhile` in `src/menubar.tsx` wraps every action whose work outlives the click, holding a busy counter into `isLoading` until the promise settles. A counter rather than a boolean, because the initial refresh and a click can overlap and the first to finish must not drop the flag.
+**Holding `isLoading` does not fix this.** It was tried first and looked principled, but the documented isLoading contract ("run until isLoading goes false") covers root-search and interval launches; the click path's lifecycle section promises nothing, and empirically the restart kept dying with the busy flag held. `stayLoadedWhile` in `src/menubar.tsx` survives only as best-effort cover for cleanup tails nothing depends on (Kill's helper reap).
 
-▸ *Future scope*: if `onAction` ever awaits a returned promise, the wrapper can go.
+The real remedy: any click action whose work can exceed the grace window must delegate to a long-lived command. Restart sends the dashboard the same single-target `launchContext.spawn` payload the Start items use — the spawn flow already treats a running target as kill + respawn — with `confirmRestarts: false` so the flow skips the "already running" alert the click already answered. See [Menu Bar](Menu-Bar) and [Spawn Flow](Spawn-Flow).
 
 ## `EmptyView` is hidden while `isLoading=true`
 

@@ -10,7 +10,7 @@ Consequence: the menu paints from a `Cache` snapshot first (instant, possibly st
 
 The refresh reads the persisted pending store (`src/pendingStore.ts`) first and passes the mid-start cwds to `fetchServers` as its `settlingCwds`, ignoring entries past their deadline. That is how the count avoids including a starting project's ephemeral-port helpers, the same call the dashboard makes; see [Process Detection](Process-Detection), rule 4. The dashboard's snapshot is filtered at the source too, so the first paint agrees.
 
-Unloading also happens the moment the menu closes, and clicking an item is what closes it, so an `onAction` only reliably runs work it can finish synchronously. Every action whose work outlives the click (kill, restart, recents starts) runs through `stayLoadedWhile`, which holds a busy counter into `isLoading` until the work settles; `isLoading: true` is the one signal that stops the unload. Found the hard way (2026-08-01): Restart killed the server (the synchronous SIGKILL landed) but never respawned it (the spawn sat behind async waits that the teardown cut off). Full write-up in [Raycast Quirks](Raycast-Quirks).
+Unloading also happens shortly after the menu closes, and clicking an item is what closes it, so an `onAction` gets a grace window of well under a second: enough for a `launchCommand`, not enough for a kill-wait plus reap plus spawn. Found the hard way (2026-08-01): Restart killed the server (the synchronous SIGKILL landed) but never respawned it, and holding `isLoading` through the work did not save it — that contract covers root-search and interval launches, not the click path. Hence the rule below: slow work delegates to the dashboard. `stayLoadedWhile` remains as best-effort cover for cleanup tails nothing depends on (Kill's helper reap). Full write-up in [Raycast Quirks](Raycast-Quirks).
 
 ## Why the title count needs pokes
 
@@ -20,9 +20,9 @@ The menu bar does NOT poke itself after its own kill/restart actions (PR review 
 
 `pokeMenuBar()` wraps the call in try/catch because `launchCommand` throws when the user has disabled the menu bar command, and a disabled menu bar must never break a dashboard kill.
 
-## Starts go through the dashboard
+## Starts and restarts go through the dashboard
 
-Menu items run arbitrary `onAction` code, so kills and restarts call `killServer` / `restartServer` directly: instant, no window. Kills also call `reapProjectHelpersWhenDown` afterwards, the same helper cleanup the dashboard's kills run (see [Process Detection](Process-Detection)). Starts do not spawn inline. A start's outcome takes seconds and needs bind-watching, a pending row, and log capture, all of which the dashboard's spawn state machine already owns (see [Spawn Flow](Spawn-Flow)). So a start item launches the dashboard with the same single-target `launchContext.spawn` payload the picker uses, and the user watches the server come up on its row. Re-implementing a silent spawn path in the menu bar would fork that machinery for a worse experience.
+Kills call `killServer` directly: the SIGKILL is synchronous, so it always lands, and the `reapProjectHelpersWhenDown` cleanup afterwards (see [Process Detection](Process-Detection)) is best-effort under the click-teardown window. Starts and restarts do not spawn inline — twice over. First, a spawn's outcome takes seconds and needs bind-watching, a pending row, and log capture, all of which the dashboard's spawn state machine already owns (see [Spawn Flow](Spawn-Flow)). Second, since 2026-08-01 it is established that the menu bar process cannot survive long enough after a click to spawn anything (see the lifecycle note above). So a start item launches the dashboard with the single-target `launchContext.spawn` payload the picker uses, and Restart (`launchRestart`) sends the identical payload for its own cwd plus `confirmRestarts: false` — the spawn flow treats a running target as kill + respawn, and the flag skips the "already running" alert the click already answered. Re-implementing a silent spawn path in the menu bar would fork that machinery for a worse experience, and would not work anyway.
 
 ## Kill All without a confirm
 
