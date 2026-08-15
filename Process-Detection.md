@@ -33,6 +33,8 @@ The dashboard's redundant-render guard compares PID, port, and branch. Branch is
 
 A dev server's internal sockets must not become rows of their own. `suppressHelperRows` drops a listener on four signals, all of which require an **OS-assigned port** (at or above `EPHEMERAL_PORT_MIN`, 49152). That half never lies: nobody picks 51759 on purpose, so a process listening there is plumbing. A child on a *configured* port stays visible, which is what keeps `workerd` on 8787 under `wrangler dev`, or a Hydrogen storefront under `shopify app dev`, showing as the servers they are.
 
+One exception on deliberate ports: a descendant holding the **same port as a shown ancestor** is that ancestor's worker, not a second server. Reloading supervisors work this way (uvicorn `--reload`, gunicorn, clustered Puma bind in the parent and the children inherit the socket). The ancestor is the row that stays because it is the one a Kill must reach; killing a worker only gets it respawned (added 2026-08-16).
+
 Given an ephemeral port, any of these hides the row:
 
 1. **Descent.** The process is a descendant of another row's process, within `ANCESTOR_SCAN_DEPTH`. The plain "forked a helper with port 0" case.

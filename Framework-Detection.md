@@ -21,8 +21,19 @@ They can disagree (a project may depend on Vite but be running something else), 
 1. Prefer explicit special cases that do not naturally live under `node_modules`, currently Shopify CLI dev commands. See [Shopify Integration](Shopify-Integration).
 2. Prefer the `node_modules/.bin/<name>` binary name (e.g. `vite`, `next`).
 3. Else the package name from `node_modules/<pkg>/…`: catches `node node_modules/serve/build/main.js` (→ `serve`) and scoped packages (`@vitejs/…`).
-4. Else, a bare Bun script → `bun`.
-5. Else → `node`.
+4. Else a known server from outside the JS world, from the `FOREIGN_SERVERS` table in `servers.ts` (`detectForeignTool`): Python's `http.server`, Flask, Django (`manage.py runserver`), uvicorn, gunicorn, FastAPI, MkDocs, Streamlit; Rails, Puma, Rack, Jekyll, WEBrick; `php -S`, Laravel (`artisan serve`), Symfony; Deno; Hugo, Zola, Caddy, miniserve, Trunk, Air; and the `go run` / `cargo run` / `dotnet run` launchers.
+5. Else a compiled artifact by path (`compiledArtifactTool`): the go-build cache → `go`, `target/debug|release/` → `rust`, `bin/Debug|Release/*.dll` → `dotnet`.
+6. Else the runtime itself: a bare script under an interpreter is `node`, `bun`, `python`, `ruby`, `php`.
+
+The **runtime** is a separate field (`detectRuntime`, type `Runtime` in `types.ts`): what the listening process actually is, read off its executable, or off the tool table for wrappers (`bundle exec rails s` is Ruby, `uv run uvicorn` is Python). The dashboard shows it as a small badge next to the tool tag only when it says something the tag does not: `http.server` gets a `Python` badge, `rails` gets none because Puma/Rails are Ruby by definition and the tag `go` on a Go binary would just repeat itself; plain Node is the default and never badged.
+
+### What counts as a candidate, and why the line is where it is
+
+Only candidates are joined against the listener table, so this is the rule that decides what the extension is willing to call a dev server (`isCandidate`). Anything out of `node_modules`, any Bun process, a Shopify dev command, a `FOREIGN_SERVERS` match, a compiled artifact, or a **project script**: an interpreter (`node`, `python`, `ruby`, `php`) running a source file that is a relative path or an absolute path outside the system prefixes (`/usr`, `/opt`, `/System`, `/Library`, `/Applications`, `/nix`) and outside any dot-directory (`~/.vscode/extensions/…/server.py`, `~/.local/…`). The tool table itself is shape-matched (`flask run` yes, `flask shell` no; `rails s` yes, `rails console` no), on the same principle as the Shopify detector: a name a user picked, not any process whose path contains it.
+
+Two things are deliberately never candidates: processes whose cwd is `/` (launchd starts everything there; a project is never served from the root), and everything that merely listens: Homebrew services, Docker, Ollama, language servers. The list is "what somebody started to serve a project", not "what is bound to a port" (added 2026-08-16).
+
+Puma and gunicorn rewrite their process title (`puma: cluster worker 0: 1234 [app]`), so the table match tolerates a trailing colon on the name.
 
 **SvelteKit special case:** SvelteKit runs *under* Vite, so the binary is `vite`. When `vite` is detected and a `svelte.config.{js,ts}` exists in the cwd, the tool is promoted to `sveltekit`.
 
@@ -56,4 +67,4 @@ Everything else falls through to the named palette, which works fine. When addin
 3. Add a `toolColor` entry: named `Color` first, hex override only if needed.
 4. If it's also a *dev-script* tool the Start command should recognize, that's a separate list; see [Script Picker](Script-Picker).
 
-If the tool is commonly launched as a global CLI outside `node_modules`, add a strict candidate detector too. The Shopify path is the example: it accepts only `shopify theme dev`, `shopify app dev`, and `shopify hydrogen dev`, not every process whose path happens to contain `shopify`.
+If the tool is commonly launched as a global CLI outside `node_modules`, add it to `FOREIGN_SERVERS` with the argument shape that means "serve" (or `null` if any invocation serves). The Shopify path is the older example of the same principle: it accepts only `shopify theme dev`, `shopify app dev`, and `shopify hydrogen dev`, not every process whose path happens to contain `shopify`.

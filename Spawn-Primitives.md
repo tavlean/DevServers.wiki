@@ -32,6 +32,10 @@ We do *not* build `` `exec ${cmd} ${args.join(" ")}` `` (the earlier form). A `p
 
 Note this isn't a privilege boundary: `npm run <script>` executes whatever the repo's script says anyway. It's defense-in-depth plus correctness for unusual-but-legal script names.
 
+### The one string form: restart replay
+
+`startDevServer(cwd, replay?)` takes an optional command line, and `restartServer` passes the server's own (`DevServer.command`, recorded from `ps` at detection). It is used **only when `planSpawn(cwd)` finds nothing**: no package.json dev script, no Shopify root. That is how a `python -m http.server`, a `rails s`, or a `go run .` gets restarted (for compiled artifacts the recorded command is the launcher's, found up the process tree, since the temporary binary is gone). It runs as `zsh -ilc "exec <line>"`, a shell line, because that is what it is: `ps` output is argv joined by spaces, so an argument that itself contained a space would come apart, and in practice a dev server's command line is a binary and a handful of flags, exactly what the user typed. A project the extension can plan for ignores the replay: package.json is the project's stated intent and wins over however the last server was started (added 2026-08-16).
+
 ## `detached: true` + `unref()`
 
 The spawned dev server needs to outlive the extension command. Without these, the FDs would close when Raycast tears down the command, killing the server.
