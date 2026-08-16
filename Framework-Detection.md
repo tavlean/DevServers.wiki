@@ -35,6 +35,8 @@ Only candidates are joined against the listener table, so this is the rule that 
 
 Two things are deliberately never candidates: a bare script working out of `/` (launchd starts everything there; `sudo python -m http.server 80` run from `/` is a named tool and keeps its row), and everything that merely listens: Homebrew services, Docker, Ollama, language servers. The list is "what somebody started to serve a project", not "what is bound to a port" (added 2026-08-16).
 
+A third rule looks at the **working directory** and applies to every detection kind, node_modules included (`isToolOwnedCwd`, checked before the git pass): a cwd whose first segment under home is a dot-directory (`~/.codex/visualizations/…/<uuid>`, where Codex serves its visualizations from; `~/.cursor`, `~/.vscode`, `~/.cache`, `~/.local`), or `~/Library`, or a system prefix, belongs to an application, not a project, and is never a row. Without this, Codex's servers surfaced as projects named after a UUID, and an editor extension's bundled Vite would have too. Only the first segment under home counts, so `~/dev/app/.worktrees/feature` stays a project (added 2026-08-17).
+
 Puma and gunicorn rewrite their process title (`puma: cluster worker 0: 1234 [app]`), so the table match tolerates a trailing colon on the name; what that means for restart is in [Spawn Primitives](Spawn-Primitives).
 
 **SvelteKit special case:** SvelteKit runs *under* Vite, so the binary is `vite`. When `vite` is detected and a `svelte.config.{js,ts}` exists in the cwd, the tool is promoted to `sveltekit`.
