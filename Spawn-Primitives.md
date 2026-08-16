@@ -32,9 +32,15 @@ We do *not* build `` `exec ${cmd} ${args.join(" ")}` `` (the earlier form). A `p
 
 Note this isn't a privilege boundary: `npm run <script>` executes whatever the repo's script says anyway. It's defense-in-depth plus correctness for unusual-but-legal script names.
 
-### The one string form: restart replay
+### Restart replay
 
-`startDevServer(cwd, replay?)` takes an optional command line, and `restartServer` passes the server's own (`DevServer.command`, recorded from `ps` at detection). It is used **only when `planSpawn(cwd)` finds nothing**: no package.json dev script, no Shopify root. That is how a `python -m http.server`, a `rails s`, or a `go run .` gets restarted (for compiled artifacts the recorded command is the launcher's, found up the process tree, since the temporary binary is gone). It runs as `zsh -ilc "exec <line>"`, a shell line, because that is what it is: `ps` output is argv joined by spaces, so an argument that itself contained a space would come apart, and in practice a dev server's command line is a binary and a handful of flags, exactly what the user typed. A project the extension can plan for ignores the replay: package.json is the project's stated intent and wins over however the last server was started (added 2026-08-16).
+`startDevServer(cwd, replay?)` takes an optional command line, and `restartReplay(server)` decides whether a restart hands one over. The line is `DevServer.command`, recorded from `ps` at detection. It is split on whitespace and passed positionally through the same `exec "$0" "$@"` form, so an argument that itself contained a space comes apart into two, but nothing in it is ever re-interpreted by the shell; the string form was tried first and rejected in review for exactly that reason.
+
+Which wins, the recorded line or package.json: for anything that is not a Node/Bun server the recorded line wins, because a Django or Rails app that also carries a package.json for its asset build must come back as itself, not as `npm run dev`. For Node/Bun servers package.json is the project's stated intent and wins over however the last server was started; the recorded line is only the fallback for a bare `node server.js` in a folder with no dev script.
+
+`restartReplay` runs before anything is killed and throws when there is nothing to run: Puma and gunicorn overwrite their argv with a status line (`puma 6.4.2 (tcp://0.0.0.0:3000) [myapp]`), which `isProcessTitle` recognises by its parentheses, brackets, or colon-terminated first word, and for those `restartCommandFor` climbs to a replayable candidate ancestor (a `bundle exec` wrapper, `foreman`) or records nothing. So a server that cannot be brought back is refused with a message, never taken down. For compiled artifacts (`go run`, `cargo run`, `dotnet run`) the recorded command is the launcher's, found up the process tree, since the temporary binary is gone.
+
+The replay reproduces argv, not environment: a bare `python app.py` typed under an activated venv restarts under the login shell's PATH. Known and accepted; the failure surfaces in the startup log like any other spawn failure (added 2026-08-16).
 
 ## `detached: true` + `unref()`
 

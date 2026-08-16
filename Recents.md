@@ -4,7 +4,7 @@
 
 ## Write points
 
-- **Dashboard polling**: `recordSeenBatch` on every poll, dedupes by cwd within the tick. Primary source: recents auto-populate from your actual running processes without explicit bookmarking.
+- **Dashboard polling**: `recordSeenBatch` on every poll, dedupes by cwd within the tick, and records only folders `canPlanStart` accepts (a package.json dev script or a Shopify root). Primary source: recents auto-populate from your actual running processes without explicit bookmarking. A running server whose folder cannot be started cold (a `python -m http.server` in Documents, a Rails app) is listed on the dashboard but never becomes a recent, since a recent is a promise the Start picker can start it (added 2026-08-16).
 - **Launcher hand-off**: `recordSeenBatch` once before `launchCommand`, so launches that fail to bind a port still leave a recents trace.
 
 ## Passive migration
