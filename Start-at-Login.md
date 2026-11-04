@@ -1,0 +1,34 @@
+# Start at Login
+
+Projects marked **Start at Login** start on their own after the Mac restarts. Built 2026-11-04. Code: `src/loginStarts.ts`.
+
+## Who does the starting: the menu bar
+
+An extension cannot register a login item, and Raycast has no "on launch" hook. The menu bar command is the one part of the extension that runs without being asked: Raycast loads it when Raycast itself launches at login, then refreshes it every minute in the background. So its first refresh after a boot is the earliest moment the extension can act, and `startLoginProjectsAfterBoot` runs there, inside the `isLoading` window (a background launch lives only while `isLoading` holds).
+
+Rejected: a LaunchAgent plist per project. It would start servers even with Raycast closed, but it writes files outside Raycast that must be kept in sync and cleaned up when a project is unmarked or the extension is removed. Tavlean prefers simple over fragile automation.
+
+Consequence: the menu bar item must be enabled. The toast shown when a project is marked says so.
+
+## Once per boot
+
+The boot is identified by `kern.boottime` (via `sysctl`), stored under `last-handled-boot`. A run whose boot differs from the stored one claims it (writes it) before starting anything, so an overlapping second menu bar run starts nothing twice. No stored boot means first run of a version with the feature, not a restart: record it and start nothing, or marking a project before the menu bar's first run would start it immediately.
+
+`kern.boottime` rather than now minus uptime: one fixed number per boot, no clock-drift tolerance needed.
+
+## Its own storage, not a recents flag
+
+The list lives under `start-at-login`, separate from `recent-projects`. Recents is a 30-entry LRU that drops what has not run lately, and a project marked to start at login must not silently stop starting because it fell off the end.
+
+## Starts look like any other start
+
+The menu bar spawns directly with `startDevServer` (no dashboard to delegate to at login, and spawning a detached shell is quick enough for the background window). Each start writes a `pending-starts` entry with the usual deadline. The dashboard rehydrates entries whose deadline passed while it was closed and diagnoses them from the spawn log, so a start at login that failed is waiting as a failed row the next time the dashboard opens.
+
+Missing dependencies are installed without asking: nobody is there to answer at login, and marking the project already says "I want this running".
+
+Skipped silently: projects already running (started from a terminal before the menu bar's first refresh), folders that no longer exist, folders with nothing to plan a start from.
+
+## Where it shows
+
+- Dashboard: a **Start at Login** section at the bottom listing every marked project with Running / Not running / Folder missing. This is the single place that answers "what starts when I restart?", which Tavlean asked for explicitly. Hidden under a tool filter, which is about running servers.
+- Dashboard server rows and Start picker rows: a power icon accessory, and a **Start at Login** / **Don't Start at Login** toggle on `⌘⇧L`. The toggle is hidden on a running server whose folder could not be started from scratch (`canPlanStart` false).

@@ -5,6 +5,7 @@ Each page covers one thing. Load the page you need; skip the rest.
 ## Architecture
 - **[Spawn Flow](Spawn-Flow)**: why the dashboard owns the entire spawn lifecycle, the state machine, where the toast lives, Start-vs-Restart detection, and installing missing dependencies before a start.
 - **[Menu Bar](Menu-Bar)**: the unload-per-run lifecycle, snapshot cache, poke pattern, and why starts route through the dashboard.
+- **[Start at Login](Start-at-Login)**: why the menu bar starts marked projects after a boot, once-per-boot detection, and where marked projects show.
 - **[Paths](Paths)**: every user-supplied path must be canonicalized.
 - **[Process Detection](Process-Detection)**: how we know what's running; cross-platform port plan.
 

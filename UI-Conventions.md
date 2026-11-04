@@ -27,6 +27,7 @@ Both slots stay filled with benign "open" actions so neither auto-fires anything
 | `⌘⌥C` | Copy Network URL (only when the displayed port is reachable on LAN) |
 | `⌘⌥P` | Copy Port |
 | `⌘L` | View Startup Log |
+| `⌘⇧L` | Start at Login / Don't Start at Login |
 
 `⌘D` is officially "Duplicate" in Raycast's keyboard conventions, so we don't use it for destructive operations.
 
