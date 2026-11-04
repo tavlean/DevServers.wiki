@@ -138,3 +138,9 @@ Preference values are stored per scope: an extension-level pref and a command-le
 Workarounds: rename the pref when changing its scope (clean break, everyone re-sets it knowingly), or keep the name and put a "re-enable it once" note in the changelog, accepting the shadow in the pref's former command. There is no way to have the value carry over.
 
 ▸ *Future scope*: if Raycast ever migrates stored values on scope moves, or exposes a preferences write API, this entry is obsolete.
+
+## Blank menu bar icon after a restart: Raycast's image worker, not us
+
+Seen 2026-11-04 on Raycast 2.10.1, right after a macOS restart: the Dev Servers menu bar item was an empty gap, and every icon in its dropdown was missing too (rows indented with nothing beside them). The log (`~/Library/Logs/com.raycast.macos/raycast-x-*.log`) showed `Failed to render image with OffscreenCanvas` with `Image render worker timed out after 10000ms` during startup, then `The encoding operation (either encoded or decoding) failed` for every image after, PNG favicon data URIs included. Raycast renders menu bar images in a frontend worker; when that worker times out under boot load it stays broken for the rest of the launch. Nothing in the extension changed and the assets were intact.
+
+Fix: quit and reopen Raycast. The launch before (same day, 20:04) and the one after had zero render failures, so it is intermittent. If it recurs at every boot, report it to Raycast with the log lines above; the extension cannot detect or work around a failed render.
