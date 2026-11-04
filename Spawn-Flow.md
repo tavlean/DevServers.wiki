@@ -72,6 +72,21 @@ The watch effect still pins the first started server, but skips when the cursor 
 
 The `List` also sets `filtering={{ keepSectionOrder: true }}` so a search query cannot reorder sections and demote a project that is mid-start.
 
+### Missing dependencies: install, then start (2026-11-04)
+
+A Node project with no `node_modules` cannot start: `npm run dev` finds the script and dies on `vite: command not found`. Tavlean deletes `node_modules` folders to free disk space, so this is routine, not an edge case. The flow checks before spawning instead of failing 15 seconds later.
+
+- **Detection** (`missingDependencies` in `servers.ts`): the project starts through a package.json script, declares at least one dependency, and has no installed tree (a non-empty `node_modules`, or Yarn PnP's `.pnp.cjs`) in its folder or any parent up to the repository root. Parents count because workspaces hoist. The home folder and `/` are never checked.
+- **Where and with what** (`installPlanFor`): the nearest folder holding a lockfile, up to the repository root, with the package manager that lockfile names. Installing in a workspace package instead of its root would build a second, wrong tree.
+- **Consent**: one `confirmAlert` per batch, fixed title "Install dependencies first?", `rememberUserChoice: true`. The fixed title is deliberate, so "Do not show this again" means "always install" across projects. Declining drops only the projects that cannot run anyway. Not silent by default because an install downloads code, can rewrite the lockfile, and runs install scripts.
+- **The spawn** (`startDevServer(..., { install })`): one detached `zsh -ilc` runs the install in the install folder, prints `INSTALL_DONE_MARKER` or `INSTALL_FAILED_MARKER` into the spawn log, then `exec`s the dev command. Paths and the package manager are positional, never spliced into the script text.
+- **The row**: `kind: "install"`, title "Installing dependencies, then starting…", deadline 5 minutes (`INSTALL_TIMEOUT_MS`). While an install row is starting, the dashboard reads its log every 2 seconds for the failure marker and fails the row at once. The spawn batch finishes as soon as every target has either come up or failed, so the toast does not outlive the outcome.
+- **Diagnosis**: before the success marker, the log is the package manager's: `command-not-found` if a program was missing, else `install-failed`. After it, only the dev server's output is diagnosed. `command-not-found` names the program in the title ("Command not found: vite").
+- **Recovery**: failed rows offer **Install Dependencies & Start** (first action) when the project has no installed tree, or failed with `command-not-found` / `install-failed` and starts through package.json. It installs even over an existing `node_modules`, since a partial tree is exactly that case.
+- **Picker**: Start picker rows for such projects carry an orange "Not installed" tag, computed off the render path.
+
+Rehydrated pending rows whose folder no longer exists are dropped.
+
 ### The pending icon (formerly a spinner)
 
 Until 2026-11-04 the row carried a hand-rolled spinner: eighteen SVG data-URI frames swapped on the row every 45ms, since Raycast has no animated icons and no per-row `isLoading`. On Raycast 2 (the web-frontend rewrite, seen on 2.10.1) that crashed the dashboard. The extension's tree is rendered with React inside Raycast's own window, and about 22 icon changes a second on one row drove that renderer past React's update-depth limit within two to four seconds of every start: "Minified React error #185", logged as a `fault` from `[window-main]` in `~/Library/Logs/com.raycast.macos/raycast-x-*.log`, with the error screen replacing the dashboard. Reproduced 3 of 3 with the animation and 0 of 4 without it; pinning selection on the row made no difference.
