@@ -42,9 +42,9 @@ Since 2026-08-01, a running row shows its branch only when the project's rows sp
 
 When a row has no renderable favicon, the tinted glyph takes the dominant color of the project's cached SVG favicon (`svgFaviconTint`, see [Favicons](Favicons)) before falling back to the framework badge color. The badge tint painted every SvelteKit project the same orange, which defeats the point of color in a scan: color should be identity per project, not per framework. The framework tint survives only for projects with no cached favicon at all.
 
-## Start section order: most recent run
+## Start section order: most recent run by default
 
-The Start section lists the six stopped projects that ran most recently, newest first, by `lastSeen`. Until 2026-11-04 it was frecency-ranked (`useFrecencySorting`, namespace `project-starts`), which put any project ever started from this menu above every project never started from it. A project run from a terminal an hour ago could then sit below six month-old menu starts and never appear, which read as "my recent project is missing". Tavlean chose plain recency on 2026-11-04. The old `project-starts` frecency data is simply no longer read.
+The Start section lists the six stopped projects that ran most recently, newest first, by `lastSeen`. Until 2026-11-04 it was frecency-ranked (`useFrecencySorting`, namespace `project-starts`), which put any project ever started from this menu above every project never started from it. A project run from a terminal an hour ago could then sit below six month-old menu starts and never appear, which read as "my recent project is missing". Tavlean chose plain recency on 2026-11-04, then asked the same day for frecency back as an option: the `startOrder` dropdown on the menu bar command, `recent` (default) or `frequent`. `visitItem` is called on every Start click whichever is chosen, so switching to `frequent` ranks by real history. Clicks made between the two changes were not recorded.
 
 ## Assorted constraints
 
