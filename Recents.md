@@ -4,8 +4,14 @@
 
 ## Write points
 
-- **Dashboard polling**: `recordSeenBatch` on every poll, dedupes by cwd within the tick, and records only folders `canPlanStart` accepts (a package.json dev script or a Shopify root). Primary source: recents auto-populate from your actual running processes without explicit bookmarking. A running server whose folder cannot be started cold (a `python -m http.server` in Documents, a Rails app) is listed on the dashboard but never becomes a recent, since a recent is a promise the Start picker can start it (added 2026-08-16).
+- **Running servers, from two surfaces** (`recordRunning`): the dashboard on every poll, and the menu bar on every refresh, which Raycast runs in the background every minute. Both record only folders `canPlanStart` accepts (a package.json dev script or a Shopify root), deduped by cwd. Until 2026-11-04 only the open dashboard recorded, so a project started from a terminal and never seen while the dashboard happened to be open never reached the Start lists; that was the main cause of "my recent project is missing". A running server whose folder cannot be started cold (a `python -m http.server` in Documents, a Rails app) is listed but never becomes a recent, since a recent is a promise the Start picker can start it (added 2026-08-16).
 - **Launcher hand-off**: `recordSeenBatch` once before `launchCommand`, so launches that fail to bind a port still leave a recents trace.
+
+## Write discipline (2026-11-04)
+
+- **Writes queue within a command.** `recordSeenBatch`, `updateRecentFavicon` and `removeRecent` each read the whole list, change it, and write it back. The dashboard runs several at once (the poll plus one favicon write per row), and an interleaving used to put back a list read before the poll added a project, dropping it. They now run one behind another through a module-level promise chain. Writes from two different commands are not ordered, but each re-reads storage first.
+- **A poll that changes nothing writes nothing.** A project already on file with the same name, branch and tool, seen within the last minute, is skipped, and the write is dropped when nothing qualified. The list carries favicon data URIs (up to 48 KB each, two per entry), so rewriting it on every 1 to 5 second poll was megabytes a minute of storage traffic for timestamps no one could see move.
+- A caller that does not know the tool (the launcher hand-off) keeps the one already on file.
 
 ## Passive migration
 

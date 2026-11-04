@@ -72,20 +72,13 @@ The watch effect still pins the first started server, but skips when the cursor 
 
 The `List` also sets `filtering={{ keepSectionOrder: true }}` so a search query cannot reorder sections and demote a project that is mid-start.
 
-### The spinner
+### The pending icon (formerly a spinner)
 
-Raycast has no animated icons and no per-row `isLoading`, so the spinner is frames we swap ourselves: `spinnerFrame(frame)` builds an SVG data URI holding a faint full-circle track with a quarter-circle arc over it (a `stroke-dasharray` trick, the same shape a CSS spinner draws), and an interval steps that arc around one frame at a time. Eighteen frames at 45ms puts one revolution at 810ms.
+Until 2026-11-04 the row carried a hand-rolled spinner: eighteen SVG data-URI frames swapped on the row every 45ms, since Raycast has no animated icons and no per-row `isLoading`. On Raycast 2 (the web-frontend rewrite, seen on 2.10.1) that crashed the dashboard. The extension's tree is rendered with React inside Raycast's own window, and about 22 icon changes a second on one row drove that renderer past React's update-depth limit within two to four seconds of every start: "Minified React error #185", logged as a `fault` from `[window-main]` in `~/Library/Logs/com.raycast.macos/raycast-x-*.log`, with the error screen replacing the dashboard. Reproduced 3 of 3 with the animation and 0 of 4 without it; pinning selection on the row made no difference.
 
-**Smoothness is the size of each step, not the frame rate.** The two knobs pull apart, and that is the useful thing to know when tuning it: more frames to a revolution at a fixed rate buys a smaller step (20 degrees rather than 30) and spends it on a slower turn, not a choppier one. Reach for that lever first.
+The row now shows a static `Icon.CircleProgress50` in `Color.SecondaryText`, and the motion comes from the `List`'s own loading bar, which runs while any visible pending row is still `starting`. Native, smooth, and free per frame. Do not bring back per-frame icon swaps; see [Raycast Quirks](Raycast-Quirks).
 
-The rate is near its ceiling. The frames are a fixed set, so `SPINNER_ICONS` builds them once at module load and the animation is an array index; the interval only runs while something is starting, so it is bounded by the 15s watchdog. But every frame is still a render round trip to Raycast, and the toast's own spinner is native and smoother than anything reachable from here, so matching it exactly is not on the table.
-
-Four things are deliberate:
-
-- **The frame counter lives in `PendingItem`, not the dashboard.** Ten re-renders a second have to stay inside one row. Hoisting the clock re-runs the whole list, which is the exact churn `sameServers` and the polling cadence were written to avoid (see [Raycast Quirks](Raycast-Quirks)).
-- **The color is a hardcoded hex.** Raycast gives a data-URI SVG no surrounding color context, so a `currentColor` icon renders as a black square. That is the same trap `isMonochromeSvg` exists to dodge for favicons.
-- **The color is neutral grey, not the tag's yellow.** The `Starting…` tag already carries the state; a second yellow element reads as a warning about something.
-- **The frames are precomputed, not built per tick.** That is what makes a rate this high affordable; re-encoding the SVG each tick would not be.
+The color stays neutral, not the tag's yellow: the `Starting…` title already carries the state, and a second yellow element reads as a warning about something.
 
 An earlier version used `getProgressIcon` to count down the 15s watchdog. It was accurate and misleading: servers usually bind in 2 to 4 seconds, so the ring almost always vanished at 10 to 20% full, which reads as a cancelled job rather than a successful start. A spinner claims only that work is in progress, which is all we actually know.
 

@@ -2,6 +2,14 @@
 
 Behaviors of Raycast itself that bit us. Each entry has a workaround and a "future scope" note for when Raycast may make it unnecessary.
 
+## Raycast 2 crashes on fast-changing props ("Minified React error #185")
+
+Raycast 2 renders an extension's view tree with React in its own web frontend. Changing a prop many times a second (our pending row swapped its icon every 45ms to fake a spinner) overruns that renderer's update-depth limit within seconds, and Raycast replaces the command's view with an error screen reading "Minified React error #185". The extension's own process is fine, so nothing shows in the extension's `dev.log`; the evidence is a `fault` line from `[window-main]` in `~/Library/Logs/com.raycast.macos/raycast-x-*.log`. Found and fixed 2026-11-04: reproduced 3 of 3, gone 0 of 4 once the icon stopped changing.
+
+Rules: no timer-driven prop animation, at any rate. Show activity with `isLoading` on the `List`/`Detail` or with an animated `Toast`. Reproduce launches with a deeplink instead of clicking: `open "raycast://extensions/tavlean/dev-servers/index?launchType=userInitiated&context=<url-encoded JSON>"` carries a `launchContext`, so a menu bar start can be replayed exactly, then grep the log for `React error`.
+
+▸ *Future scope*: if Raycast ships animated icons or a per-row loading state, use that, not frames.
+
 ## `launchCommand` flashes through root search
 
 Cross-command navigation tears down the current view stack before mounting the new one. There's a single frame where Raycast's root search is what's drawn. Affects most extensions that chain commands.
