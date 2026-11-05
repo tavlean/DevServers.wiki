@@ -30,5 +30,6 @@ Skipped silently: projects already running (started from a terminal before the m
 
 ## Where it shows
 
-- Dashboard: a **Start at Login** section at the bottom listing every marked project with Running / Not running / Folder missing. This is the single place that answers "what starts when I restart?", which Tavlean asked for explicitly. Hidden under a tool filter, which is about running servers.
+- Start Dev Server: a **Start at Login** section below Recent Projects listing every marked project with Running / Not running / Folder missing. This is the single place that answers "what starts when I restart?", which Tavlean asked for explicitly. It moved here from the bottom of the dashboard on 2026-11-05: the dashboard is about what is running, and starting at login is a kind of starting. Marked projects stay in the recents too (with the power icon) so marking one never moves it, and the section also shows the running and missing ones the recents hide.
+- No list in Preferences: Raycast preferences are fixed fields declared in package.json and cannot show a list that changes at runtime. A text field of paths would be a second source of truth that drifts from the toggle.
 - Dashboard server rows and Start picker rows: a power icon accessory, and a **Start at Login** / **Don't Start at Login** toggle on `⌘⇧L`. The toggle is hidden on a running server whose folder could not be started from scratch (`canPlanStart` false).
