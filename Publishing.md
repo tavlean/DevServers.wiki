@@ -23,7 +23,7 @@ npx --yes @raycast/api@latest publish
 ```
 
 - Use this rather than `npm run publish`. The script runs `npx @raycast/api@latest publish`, and when a new `@raycast/api` version is out, npx stops at "Ok to proceed? (y)". `--yes` skips that.
-- Run it in a terminal tab, not a piped background shell: it is slow (it clones the `raycast/extensions` monorepo, several minutes) and its output is buffered, so an empty log is not a hang.
+- Run it as a background shell command and wait for it to exit. It is slow (it clones the `raycast/extensions` monorepo, several minutes) and its output is buffered, so an empty log is not a hang. Not in a terminal-panel tab: that tool can only be allowed wholesale, so it asks Tavlean every time, while the shell commands in this page have allow rules in the project's `.claude/settings.local.json`.
 - It opens a pull request on `raycast/extensions` from the fork and prints its URL.
 
 ## 3. Edit the PR description
@@ -41,7 +41,7 @@ gh pr edit <number> --repo raycast/extensions --body-file <file>
 
 ## 4. Greptile
 
-Greptile reviews the PR on its own. Watch its check run on the PR (not the review count) until it finishes, then read its summary and inline comments.
+Greptile reviews the PR on its own, usually within ten minutes. Turn on Auto-fix for the PR in the app's PR bar so the session is woken by Greptile's comments; the app only lets Tavlean switch it on, because the publish tool opened the PR rather than the session. Judge by Greptile's check run (not the review count), then read its summary and inline comments.
 
 - Judge each finding against the code. Fix what is real, commit to `main` with a `fix(review): ...` message, and run `npx --yes @raycast/api@latest publish` again: it pushes the new commits to the same PR.
 - For a finding that is wrong, reply on its thread explaining why, rather than writing worse code to quiet it. Do not resolve threads through the API without Tavlean's say-so.
