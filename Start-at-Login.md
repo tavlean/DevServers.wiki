@@ -12,9 +12,11 @@ Consequence: the menu bar item must be enabled. The toast shown when a project i
 
 ## Once per boot
 
-The boot is identified by `kern.boottime` (via `sysctl`), stored under `last-handled-boot`. A run whose boot differs from the stored one claims it (writes it) before starting anything, so an overlapping second menu bar run starts nothing twice. No stored boot means first run of a version with the feature, not a restart: record it and start nothing, or marking a project before the menu bar's first run would start it immediately.
+The boot is identified by `kern.bootsessionuuid` (via `sysctl`), stored under `last-handled-boot`. A run whose boot differs from the stored one claims it (writes it) before starting anything. That narrows, but cannot close, the window for two overlapping menu bar runs: LocalStorage has no compare-and-set. No stored boot means the first run of a version with the feature: record it and start nothing. Marking a project also records the current boot when none is stored, so marking before the menu bar's first run still works on the very next restart.
 
-`kern.boottime` rather than now minus uptime: one fixed number per boot, no clock-drift tolerance needed.
+Not `kern.boottime`: macOS shifts it whenever the clock is stepped (an NTP correction after a long sleep, a manual change), which would read as a new boot and restart marked projects mid-day. Changed on 2026-11-05 after review; development builds that stored the old numeric value treat it as no record.
+
+Known edge: if the menu bar is disabled across a restart and re-enabled later, its first run sees a new boot and starts the marked projects at that moment.
 
 ## Its own storage, not a recents flag
 
@@ -22,7 +24,11 @@ The list lives under `start-at-login`, separate from `recent-projects`. Recents 
 
 ## Starts look like any other start
 
-The menu bar spawns directly with `startDevServer` (no dashboard to delegate to at login, and spawning a detached shell is quick enough for the background window). Each start writes a `pending-starts` entry with the usual deadline. The dashboard rehydrates entries whose deadline passed while it was closed and diagnoses them from the spawn log, so a start at login that failed is waiting as a failed row the next time the dashboard opens.
+The menu bar spawns directly with `startDevServer` (no dashboard to delegate to at login, and spawning a detached shell is quick enough for the background window). Each start writes a `pending-starts` entry with the usual deadline. The dashboard rehydrates entries whose deadline passed while it was closed and diagnoses them from the spawn log, so a start at login that failed is waiting as a failed row the next time the dashboard opens. Each entry is written right after its spawn, not batched at the end, in case Raycast cuts the background run short.
+
+The menu bar's refresh retires entries whose server has arrived (`resolvingServer`, shared with the dashboard in `pendingStore.ts`). Without that, a login start that succeeded left its entry behind, and the first dashboard open after that server stopped showed it as a failed start.
+
+- In the Start at Login section, a folder `canPlanStart` rejects shows **Can't start**, since login skips it too. Copy Path stays on a missing folder's row so its ↵ never lands on the toggle.
 
 Missing dependencies are installed without asking: nobody is there to answer at login, and marking the project already says "I want this running".
 
