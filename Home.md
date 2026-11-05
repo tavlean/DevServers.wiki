@@ -21,6 +21,7 @@ Each page covers one thing. Load the page you need; skip the rest.
 - **[Raycast Quirks](Raycast-Quirks)**: bugs and gotchas in Raycast itself, with workarounds.
 - **[Portless](Portless)**: custom domain integration, and why a wrapped dev script needs the proxy already running.
 - **[UI Conventions](UI-Conventions)**: shortcuts, panel ordering.
+- **[Publishing](Publishing)**: fork sync, publish, PR description, Greptile, ready for review, pulling the merge date back.
 
 ## History
 - **[Cleanups](Cleanups)**: code we deleted and why. Find a removed helper here before re-implementing it.
